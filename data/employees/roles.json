@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "roles": [
+    {
+      "id": "developer",
+      "name": "Developer",
+      "description": "Builds and maintains the product. Every day of work adds development points, which raise product quality with diminishing returns.",
+      "salaryMonthlyMinCents": 280000,
+      "salaryMonthlyMaxCents": 650000,
+      "outputModel": { "kind": "development_points", "basePointsPerDayMilli": 12000 }
+    },
+    {
+      "id": "sales_manager",
+      "name": "Sales manager",
+      "description": "Runs the sales pipeline. Provides lead-handling capacity for business segments and improves the close rate on the leads handled.",
+      "salaryMonthlyMinCents": 250000,
+      "salaryMonthlyMaxCents": 600000,
+      "outputModel": { "kind": "sales_capacity", "closeRateBaseBp": 7000, "closeRateProductivityShareBp": 3000 }
+    },
+    {
+      "id": "marketing_specialist",
+      "name": "Marketing specialist",
+      "description": "Makes every marketing euro work harder. Raises the awareness gained per euro spent, with diminishing returns as the team grows.",
+      "salaryMonthlyMinCents": 240000,
+      "salaryMonthlyMaxCents": 550000,
+      "outputModel": { "kind": "marketing_efficiency", "maxBoostBp": 10000, "halfBoostProductivityBp": 15000 }
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "description": "Investor archetypes. An archetype makes an offer only when the company meets its hard requirements, the weighted criteria score reaches minScoreBp, and the requested amount falls in its range. Pre-money is the model valuation minus the archetype discount, never above it.",
+  "archetypes": [
+    {
+      "id": "business_angel",
+      "displayName": "Business Angel",
+      "description": "A private investor who backs early founders with a first cheque. Needs a live product, cares about the team and the runway more than the numbers.",
+      "amountMinCents": 2500000,
+      "amountMaxCents": 15000000,
+      "preMoneyDiscountBp": 2000,
+      "maxStakeBp": 4000,
+      "requirements": {
+        "requiresLiveProduct": true,
+        "minMrrCents": 0,
+        "minMrrGrowthBp": null,
+        "maxMonthlyChurnBp": null,
+        "minGrossMarginBp": null
+      },
+      "minScoreBp": 3500,
+      "criteria": [
+        { "metric": "mrrCents", "weightBp": 1000, "floor": 0, "ceiling": 500000 },
+        { "metric": "mrrGrowthBp", "weightBp": 1500, "floor": -1000, "ceiling": 15000 },
+        { "metric": "monthlyChurnBp", "weightBp": 1000, "floor": 800, "ceiling": 100 },
+        { "metric": "grossMarginBp", "weightBp": 1000, "floor": 5000, "ceiling": 9000 },
+        { "metric": "teamSize", "weightBp": 2500, "floor": 1, "ceiling": 8 },
+        { "metric": "marketShareBp", "weightBp": 500, "floor": 0, "ceiling": 1500 },
+        { "metric": "runwayMonths", "weightBp": 2500, "floor": 3, "ceiling": 18 }
+      ]
+    },
+    {
+      "id": "seed_fund",
+      "displayName": "Seed Fund",
+      "description": "A venture fund that backs companies with early traction. Needs proven monthly revenue and clear growth, and weighs retention heavily.",
+      "amountMinCents": 25000000,
+      "amountMaxCents": 150000000,
+      "preMoneyDiscountBp": 2500,
+      "maxStakeBp": 3000,
+      "requirements": {
+        "requiresLiveProduct": true,
+        "minMrrCents": 500000,
+        "minMrrGrowthBp": 3000,
+        "maxMonthlyChurnBp": 800,
+        "minGrossMarginBp": 5000
+      },
+      "minScoreBp": 4500,
+      "criteria": [
+        { "metric": "mrrCents", "weightBp": 2000, "floor": 500000, "ceiling": 3000000 },
+        { "metric": "mrrGrowthBp", "weightBp": 2500, "floor": -1000, "ceiling": 15000 },
+        { "metric": "monthlyChurnBp", "weightBp": 1500, "floor": 800, "ceiling": 100 },
+        { "metric": "grossMarginBp", "weightBp": 1000, "floor": 5000, "ceiling": 9000 },
+        { "metric": "teamSize", "weightBp": 1000, "floor": 1, "ceiling": 8 },
+        { "metric": "marketShareBp", "weightBp": 1000, "floor": 0, "ceiling": 1500 },
+        { "metric": "runwayMonths", "weightBp": 1000, "floor": 3, "ceiling": 18 }
+      ]
+    },
+    {
+      "id": "growth_fund",
+      "displayName": "Growth Fund",
+      "description": "A late-stage fund that writes large cheques into scaled businesses. Needs substantial recurring revenue, low churn, healthy margins and a real market position.",
+      "amountMinCents": 200000000,
+      "amountMaxCents": 1000000000,
+      "preMoneyDiscountBp": 1500,
+      "maxStakeBp": 2500,
+      "requirements": {
+        "requiresLiveProduct": true,
+        "minMrrCents": 5000000,
+        "minMrrGrowthBp": 2000,
+        "maxMonthlyChurnBp": 400,
+        "minGrossMarginBp": 6000
+      },
+      "minScoreBp": 5500,
+      "criteria": [
+        { "metric": "mrrCents", "weightBp": 2500, "floor": 5000000, "ceiling": 20000000 },
+        { "metric": "mrrGrowthBp", "weightBp": 1500, "floor": -1000, "ceiling": 15000 },
+        { "metric": "monthlyChurnBp", "weightBp": 1500, "floor": 800, "ceiling": 100 },
+        { "metric": "grossMarginBp", "weightBp": 1500, "floor": 5000, "ceiling": 9000 },
+        { "metric": "teamSize", "weightBp": 500, "floor": 1, "ceiling": 8 },
+        { "metric": "marketShareBp", "weightBp": 1500, "floor": 0, "ceiling": 1500 },
+        { "metric": "runwayMonths", "weightBp": 1000, "floor": 3, "ceiling": 18 }
+      ]
+    }
+  ]
+}

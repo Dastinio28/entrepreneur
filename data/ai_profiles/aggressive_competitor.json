@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "aggressive_competitor",
+  "displayName": "Aggressive Competitor",
+  "description": "Plays for market share and watches rivals closely. Undercuts prices, reacts within hours to competitor moves and tolerates a thin cash buffer.",
+  "weights": { "growth": 2500, "profitability": 1000, "quality": 1000, "marketShare": 4500, "cashSafety": 1000 },
+  "minRunwayMonths": 4,
+  "maxMarketingShareOfRevenueBp": 5000,
+  "pricingStanceBp": 8000,
+  "rdShareBp": 1500,
+  "hiringAggressiveness": 70,
+  "riskTolerance": 85,
+  "financingAppetite": 70,
+  "reactionDelayHours": 2,
+  "adaptivity": 90,
+  "dailyReviewHour": 14
+}

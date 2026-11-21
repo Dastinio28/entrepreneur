@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "standard",
+      "name": "Standard season",
+      "description": "24 game months in 30 real days. One game day lasts one real hour and one tick lasts 150 seconds. The intended competitive format.",
+      "msPerTick": 150000,
+      "durationMonths": 24,
+      "maxParticipants": 8
+    },
+    {
+      "id": "blitz",
+      "name": "Blitz season",
+      "description": "24 game months in 24 real hours. One tick lasts 5 seconds. A short, intense format for quick competitions.",
+      "msPerTick": 5000,
+      "durationMonths": 24,
+      "maxParticipants": 8
+    },
+    {
+      "id": "test",
+      "name": "Test season",
+      "description": "No wall clock. Ticks are advanced programmatically by tests, tools and batch simulations. Never offered to players.",
+      "msPerTick": null,
+      "durationMonths": 24,
+      "maxParticipants": 8
+    }
+  ]
+}

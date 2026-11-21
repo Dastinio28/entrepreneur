@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "id": "saas",
+  "name": "Software as a Service",
+  "description": "Subscription software sold online to three customer segments. Revenue is recurring, costs are mostly people and marketing, and growth is limited by product quality, price, awareness and sales capacity.",
+  "market": {
+    "firstMoverUtilityMilli": 300,
+    "firstMoverDurationDays": 180
+  },
+  "segments": [
+    {
+      "id": "freelancers",
+      "name": "Freelancers",
+      "description": "Independent professionals who buy self-serve tools with a credit card. Price-sensitive, quick to try, quick to leave. No sales team needed.",
+      "potentialCustomers": 120000,
+      "potentialGrowthAnnualBp": 600,
+      "referencePriceCents": 1900,
+      "priceSensitivityMilli": 2500,
+      "qualityExpectationPoints": 450,
+      "qualityExpectationDriftPerMonth": 4,
+      "qualitySlopeMilli": 300,
+      "baseConversionBp": 2500,
+      "monthlyProspectBp": 80,
+      "monthlyChurnBp": 600,
+      "churnQualitySensitivityBp": 1000,
+      "payment": { "cardShareBp": 10000, "invoiceTermDays": 0, "badDebtBp": 0 },
+      "hostingCostPerCustomerMonthlyCents": 60,
+      "sales": { "requirement": "none", "leadsPerManagerMonthly": 0, "unassistedConversionBp": 10000 },
+      "awareness": {
+        "decayDailyBp": 300,
+        "maxDailyGainBp": 600,
+        "halfSaturationDailySpendCents": 20000,
+        "wordOfMouthMilliBpPerCustomer": 400,
+        "wordOfMouthCapBp": 400
+      }
+    },
+    {
+      "id": "small_business",
+      "name": "Small businesses",
+      "description": "Teams of 2 to 50 people who want reliable tools at a fair price. Most pay by card, the rest by invoice at 30 days. A sales contact helps close deals but is not required.",
+      "potentialCustomers": 30000,
+      "potentialGrowthAnnualBp": 400,
+      "referencePriceCents": 7900,
+      "priceSensitivityMilli": 1800,
+      "qualityExpectationPoints": 600,
+      "qualityExpectationDriftPerMonth": 3,
+      "qualitySlopeMilli": 450,
+      "baseConversionBp": 1500,
+      "monthlyProspectBp": 100,
+      "monthlyChurnBp": 300,
+      "churnQualitySensitivityBp": 1200,
+      "payment": { "cardShareBp": 6000, "invoiceTermDays": 30, "badDebtBp": 150 },
+      "hostingCostPerCustomerMonthlyCents": 250,
+      "sales": { "requirement": "helps", "leadsPerManagerMonthly": 180, "unassistedConversionBp": 6000 },
+      "awareness": {
+        "decayDailyBp": 200,
+        "maxDailyGainBp": 600,
+        "halfSaturationDailySpendCents": 30000,
+        "wordOfMouthMilliBpPerCustomer": 300,
+        "wordOfMouthCapBp": 300
+      }
+    },
+    {
+      "id": "medium_business",
+      "name": "Medium businesses",
+      "description": "Companies of 50 to 500 people with procurement processes. Low price sensitivity, high quality expectations, slow decisions, invoices at 45 days. Nobody buys without a conversation: a sales team is required.",
+      "potentialCustomers": 4000,
+      "potentialGrowthAnnualBp": 300,
+      "referencePriceCents": 49000,
+      "priceSensitivityMilli": 1100,
+      "qualityExpectationPoints": 750,
+      "qualityExpectationDriftPerMonth": 3,
+      "qualitySlopeMilli": 600,
+      "baseConversionBp": 800,
+      "monthlyProspectBp": 400,
+      "monthlyChurnBp": 120,
+      "churnQualitySensitivityBp": 1500,
+      "payment": { "cardShareBp": 0, "invoiceTermDays": 45, "badDebtBp": 80 },
+      "hostingCostPerCustomerMonthlyCents": 1800,
+      "sales": { "requirement": "required", "leadsPerManagerMonthly": 48, "unassistedConversionBp": 0 },
+      "awareness": {
+        "decayDailyBp": 120,
+        "maxDailyGainBp": 600,
+        "halfSaturationDailySpendCents": 50000,
+        "wordOfMouthMilliBpPerCustomer": 200,
+        "wordOfMouthCapBp": 200
+      }
+    }
+  ]
+}

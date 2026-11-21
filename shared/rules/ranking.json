@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "scaleMax": 1000,
+  "averagingWindowMonths": 3,
+  "snapshotEveryDays": 1,
+  "weights": {
+    "founderStakeValueBp": 3000,
+    "profitabilityBp": 2000,
+    "growthBp": 1500,
+    "marketShareBp": 1500,
+    "stabilityBp": 1000,
+    "sustainabilityBp": 1000
+  },
+  "metrics": {
+    "profitabilityWindowMonths": 6,
+    "growthWindowMonths": 6,
+    "minMrrForGrowthCents": 50000,
+    "minRevenueForMarginCents": 100000,
+    "stability": {
+      "runwayFullMonths": 12,
+      "runwayWeightBp": 4000,
+      "payrollReliabilityWeightBp": 3000,
+      "solvencyWeightBp": 3000,
+      "payrollWindowMonths": 6,
+      "insolventSolvencyScoreBp": 3000
+    },
+    "sustainability": {
+      "churnWeightBp": 5000,
+      "cashFlowWeightBp": 5000,
+      "cashFlowWindowMonths": 6,
+      "churnFullAdvantageBp": 5000
+    },
+    "innovation": {
+      "firstToMarketBonusPoints": 100,
+      "maxFirstToMarketBonusPoints": 200
+    }
+  },
+  "bankruptcyPlacement": "below_all_solvent",
+  "tieBreakers": ["overall_score", "founder_stake_value", "participant_id"],
+  "secondaryRankings": [
+    { "id": "highest_growth", "name": "Highest growth", "metric": "mrr_growth" },
+    { "id": "highest_profitability", "name": "Highest profitability", "metric": "operating_margin" },
+    { "id": "largest_market_share", "name": "Largest market share", "metric": "market_share" },
+    { "id": "best_innovation", "name": "Best innovation", "metric": "innovation_index" },
+    { "id": "best_financial_management", "name": "Best financial management", "metric": "financial_management_index" }
+  ]
+}

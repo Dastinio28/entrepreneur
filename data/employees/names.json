@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "description": "Fictional first and last names used to generate candidates. Combinations are drawn by the seeded generator; any resemblance to real people is accidental.",
+  "firstNames": [
+    "Amara", "Mateo", "Yuki", "Priya", "Lars", "Fatima", "Chidi", "Sofia", "Kenji", "Ingrid",
+    "Omar", "Lucia", "Dmitri", "Aisha", "Tomas", "Mei", "Rafael", "Nia", "Henrik", "Zainab",
+    "Arjun", "Camila", "Jonas", "Leila", "Kwame", "Elena", "Hiro", "Marta", "Idris", "Anika",
+    "Mihai", "Sana", "Diego", "Freya", "Tariq", "Ananya", "Luca", "Imani", "Soren", "Valentina",
+    "Ravi", "Noor", "Pavel", "Esperanza", "Takumi", "Greta", "Samir", "Beatriz", "Oluwaseun", "Katarzyna",
+    "Mohammed", "Chloe", "Wei", "Ines", "Nikolai", "Adaeze", "Jun", "Paloma", "Emeka", "Signe",
+    "Hassan", "Tamar", "Bruno", "Linh", "Matteo", "Yara", "Andrei", "Sakura", "Kofi", "Mireille",
+    "Dev", "Astrid"
+  ],
+  "lastNames": [
+    "Okafor", "Lindqvist", "Tanaka", "Mehta", "Ferreira", "Kowalski", "Haddad", "Nguyen", "Moreau", "Petrov",
+    "Santos", "Ibrahim", "Johansson", "Chen", "Rossi", "Adeyemi", "Novak", "Kim", "Alvarez", "Schneider",
+    "Bianchi", "Osei", "Yamamoto", "Rahman", "Dubois", "Costa", "Varga", "Nakamura", "Hassan", "Eriksen",
+    "Gutierrez", "Sharma", "Bergstrom", "Mwangi", "Fischer", "Ortega", "Popescu", "Suzuki", "Abdi", "Larsen",
+    "Romano", "Singh", "Kuznetsov", "Delgado", "Papadopoulos", "Ito", "Navarro", "Achterberg", "Mbeki", "Vasquez",
+    "Horvat", "Tran", "Lemaire", "Iyer", "Halloran", "Zhao", "Oyelaran", "Marchetti", "Sorensen", "Rezaei",
+    "Castillo", "Bakker", "Kapoor", "Dlamini", "Hoffmann", "Pereira", "Wojcik", "Sato", "Amoah", "Lund",
+    "Karimi", "Quintero", "Brandt", "Aydin"
+  ]
+}

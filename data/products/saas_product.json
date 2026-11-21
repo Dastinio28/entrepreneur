@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "industryId": "saas",
+  "name": "SaaS product development model",
+  "description": "How development points become product quality, when a product can launch, how fast a product ages, and what outsourced development costs.",
+  "maxProductsPerCompany": 3,
+  "maxQualityPoints": 1000,
+  "launchThresholdQualityPoints": 150,
+  "obsolescenceMonthlyBp": 150,
+  "minPriceCents": 100,
+  "maxPriceCents": 200000,
+  "qualityCurve": [
+    { "developmentPoints": 0, "qualityPoints": 0 },
+    { "developmentPoints": 300, "qualityPoints": 150 },
+    { "developmentPoints": 800, "qualityPoints": 320 },
+    { "developmentPoints": 1600, "qualityPoints": 500 },
+    { "developmentPoints": 3200, "qualityPoints": 680 },
+    { "developmentPoints": 6400, "qualityPoints": 830 },
+    { "developmentPoints": 12800, "qualityPoints": 930 },
+    { "developmentPoints": 25600, "qualityPoints": 990 },
+    { "developmentPoints": 40000, "qualityPoints": 1000 }
+  ],
+  "outsourcedDevelopment": {
+    "tiers": [
+      { "upToMonthlyBudgetCents": 300000, "centsPerPoint": 3000 },
+      { "upToMonthlyBudgetCents": null, "centsPerPoint": 4500 }
+    ],
+    "maxMonthlyBudgetCents": 2000000
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "strategic_entrepreneur",
+  "displayName": "Strategic Entrepreneur",
+  "description": "Balances every objective. Prices at the market, grows steadily, keeps a healthy runway and adjusts the plan as the season unfolds.",
+  "weights": { "growth": 2000, "profitability": 2500, "quality": 2000, "marketShare": 2000, "cashSafety": 1500 },
+  "minRunwayMonths": 6,
+  "maxMarketingShareOfRevenueBp": 3000,
+  "pricingStanceBp": 10000,
+  "rdShareBp": 3000,
+  "hiringAggressiveness": 50,
+  "riskTolerance": 50,
+  "financingAppetite": 50,
+  "reactionDelayHours": 8,
+  "adaptivity": 65,
+  "dailyReviewHour": 12
+}

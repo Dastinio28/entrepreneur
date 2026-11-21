@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "rulesetVersion": 1,
+  "currency": "EUR",
+  "rounding": "half_even",
+  "calendar": {
+    "ticksPerDay": 24,
+    "daysPerMonth": 30,
+    "monthsPerYear": 12,
+    "ticksPerMonth": 720,
+    "ticksPerYear": 8640,
+    "dailyProcessHour": 0
+  },
+  "startingCapitalCents": 1000000,
+  "incorporationFeeCents": 25000,
+  "minContributionCents": 100,
+  "founderShares": 1000000,
+  "employerPayrollCostsBp": 3000,
+  "recruitmentFeeMonths": 1,
+  "severanceMonths": 1,
+  "softwareToolsPerEmployeeMonthlyCents": 8000,
+  "cardFeeBp": 290,
+  "incomeTaxRateBp": 2500,
+  "insolvencyDays": 30,
+  "bankruptcyDays": 60,
+  "homeOfficeRentMonthlyCents": 0,
+  "tax": {
+    "lossCarryForward": true,
+    "carryForwardOffsetLimitBp": 10000,
+    "paymentDelayDays": 30
+  },
+  "founder": {
+    "devPointsPerDayMilli": 6000,
+    "salesLeadsPerMonth": 8
+  },
+  "hiring": {
+    "maxEmployeesPerCompany": 25,
+    "offerMinShareOfAskingBp": 5000,
+    "offerMaxShareOfAskingBp": 20000
+  },
+  "marketing": {
+    "maxDailyBudgetCents": 500000
+  },
+  "productivity": {
+    "skillBaseBp": 6000,
+    "skillPerPointBp": 80,
+    "experienceBaseBp": 9000,
+    "experiencePerYearBp": 150,
+    "experienceCapYears": 10,
+    "motivationBaseBp": 5000,
+    "motivationPerPointBp": 50
+  },
+  "motivation": {
+    "initial": 70,
+    "baseline": 60,
+    "salaryRatioDivisorBp": 50,
+    "salaryEffectMin": -30,
+    "salaryEffectMax": 20,
+    "momentumThresholdBp": 500,
+    "momentumPositive": 8,
+    "momentumNegative": -8,
+    "insolventPenalty": 10,
+    "workloadPerExtraProduct": 5,
+    "workloadMaxPenalty": 15,
+    "overduePayrollTargetPenalty": 10,
+    "missedPayrollImmediateHit": 25,
+    "dailyMoveBp": 1500,
+    "quitThreshold": 15,
+    "quitAfterDays": 14
+  },
+  "kpi": {
+    "snapshotEveryDays": 1,
+    "burnWindowMonths": 3,
+    "runwayCapMonths": 99,
+    "growthWindowMonths": 6,
+    "marginWindowMonths": 6,
+    "mrrSmoothingDays": 30
+  },
+  "valuation": {
+    "baseMultipleMilli": 3000,
+    "minMultipleMilli": 1000,
+    "maxMultipleMilli": 12000,
+    "growthDivisor": 5,
+    "growthTermMinMilli": -1000,
+    "growthTermMaxMilli": 5000,
+    "churnReferenceBp": 300,
+    "churnMilliPerBp": 5,
+    "churnTermMinMilli": -2000,
+    "churnTermMaxMilli": 1500,
+    "grossMarginReferenceBp": 7000,
+    "grossMarginDivisor": 4,
+    "grossMarginTermMinMilli": -1000,
+    "grossMarginTermMaxMilli": 1000,
+    "operatingMarginDivisor": 10,
+    "operatingMarginTermMinMilli": -1500,
+    "operatingMarginTermMaxMilli": 1500,
+    "technologyFloorCentsPerDevelopmentPoint": 1200
+  },
+  "financing": {
+    "requestCooldownDays": 30,
+    "offerValidityDays": 14,
+    "maxOpenOffersPerCompany": 3,
+    "loan": {
+      "minAmountCents": 100000,
+      "minRevenueMonths": 3,
+      "maxMultipleOfMonthlyRevenue": 6,
+      "maxOpenLoansPerCompany": 1,
+      "baseRateBp": 600,
+      "minRateBp": 600,
+      "maxRateBp": 1400,
+      "maxRiskSpreadBp": 800,
+      "termTiers": [
+        { "upToMultipleOfMonthlyRevenue": 2, "termMonths": 12 },
+        { "upToMultipleOfMonthlyRevenue": 4, "termMonths": 24 },
+        { "upToMultipleOfMonthlyRevenue": 6, "termMonths": 36 }
+      ],
+      "riskCriteria": [
+        { "metric": "runwayMonths", "weightBp": 3500, "floor": 0, "ceiling": 12 },
+        { "metric": "grossMarginBp", "weightBp": 2000, "floor": 5000, "ceiling": 9000 },
+        { "metric": "monthlyChurnBp", "weightBp": 2000, "floor": 800, "ceiling": 100 },
+        { "metric": "mrrGrowthBp", "weightBp": 1500, "floor": -2000, "ceiling": 10000 },
+        { "metric": "payrollReliabilityBp", "weightBp": 1000, "floor": 5000, "ceiling": 10000 }
+      ]
+    }
+  },
+  "events": {
+    "dailyTriggerChanceBp": 300,
+    "maxConcurrentEvents": 2,
+    "minGapDays": 7,
+    "modifierMinBp": -8000,
+    "modifierMaxBp": 20000
+  }
+}

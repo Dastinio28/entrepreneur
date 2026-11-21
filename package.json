@@ -1,0 +1,29 @@
+{
+  "name": "entrepreneur",
+  "version": "0.0.1",
+  "private": true,
+  "description": "ENTREPRENEUR - multiplayer business simulation: authoritative server, shared contracts and tests.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "client:import": "node tools/godot.mjs --headless --path client --import",
+    "client:test": "node tools/godot.mjs --headless --path client --import && node tools/godot.mjs --headless --path client --script res://tests/run_tests.gd",
+    "client:run": "node tools/godot.mjs --path client",
+    "client:editor": "node tools/godot.mjs --editor --path client",
+    "check": "npm run typecheck && npm run test && npm run client:test"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "fast-check": "^4.10.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

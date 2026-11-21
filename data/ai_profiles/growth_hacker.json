@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "growth_hacker",
+  "displayName": "Growth Hacker",
+  "description": "Chases customers first and profit later. Prices below the market, spends heavily on marketing, hires fast and is comfortable raising money to keep growing.",
+  "weights": { "growth": 4000, "profitability": 1000, "quality": 1500, "marketShare": 2500, "cashSafety": 1000 },
+  "minRunwayMonths": 3,
+  "maxMarketingShareOfRevenueBp": 6000,
+  "pricingStanceBp": 8500,
+  "rdShareBp": 2500,
+  "hiringAggressiveness": 80,
+  "riskTolerance": 80,
+  "financingAppetite": 85,
+  "reactionDelayHours": 6,
+  "adaptivity": 70,
+  "dailyReviewHour": 8
+}

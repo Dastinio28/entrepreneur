@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Godot (editor cache and local export output)
+client/.godot/
+client/export/
+*.translation
+
+# Build and test output
+build/
+dist/
+coverage/
+
+# Runtime data (local server databases, logs)
+var/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# OS and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# AI working files (planning notes, not part of the game)
+/task_plan.md
+/progress.md
+/findings.md
+/.planning/

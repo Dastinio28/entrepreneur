@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "description": "Season-level dynamic event templates. An event triggers only when its preconditions hold on the current simulation state, applies typed effects for a bounded duration, then expires and enters its cooldown.",
+  "events": [
+    {
+      "id": "sector_demand_surge",
+      "name": "Demand surge",
+      "description": "Press coverage and word of mouth push more buyers into the market for one customer segment. More prospects are actively shopping for a few weeks.",
+      "category": "demand",
+      "scope": "random_segment",
+      "preconditions": [
+        { "metric": "elapsedDays", "operator": "gte", "value": 30 },
+        { "metric": "demandModifierBp", "operator": "gte", "value": -500 }
+      ],
+      "effects": [{ "target": "segment_demand", "deltaBp": 2000 }],
+      "durationDays": { "min": 20, "max": 45 },
+      "cooldownDays": 60,
+      "weight": 10
+    },
+    {
+      "id": "cloud_price_increase",
+      "name": "Cloud price increase",
+      "description": "Infrastructure providers raise their prices. Hosting costs per customer go up until contracts are renegotiated.",
+      "category": "costs",
+      "scope": "global",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 45 }],
+      "effects": [{ "target": "hosting_cost", "deltaBp": 1500 }],
+      "durationDays": { "min": 60, "max": 120 },
+      "cooldownDays": 180,
+      "weight": 6
+    },
+    {
+      "id": "ai_tooling_breakthrough",
+      "name": "New tooling breakthrough",
+      "description": "A new generation of developer tooling raises what customers expect from every product and makes older code age faster.",
+      "category": "technology",
+      "scope": "global",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 120 }],
+      "effects": [
+        { "target": "quality_expectation", "deltaBp": 800 },
+        { "target": "obsolescence", "deltaBp": 2000 }
+      ],
+      "durationDays": { "min": 90, "max": 150 },
+      "cooldownDays": 270,
+      "weight": 5
+    },
+    {
+      "id": "economic_downturn",
+      "name": "Economic downturn",
+      "description": "A slowdown makes buyers cautious. Fewer prospects shop, price matters more, and some invoices are paid late or never.",
+      "category": "economy",
+      "scope": "global",
+      "preconditions": [
+        { "metric": "elapsedDays", "operator": "gte", "value": 90 },
+        { "metric": "activeEventCount", "operator": "lte", "value": 1 },
+        { "metric": "demandModifierBp", "operator": "gte", "value": -500 }
+      ],
+      "effects": [
+        { "target": "segment_demand", "deltaBp": -1800 },
+        { "target": "price_sensitivity", "deltaBp": 1500 },
+        { "target": "bad_debt", "deltaBp": 4000 }
+      ],
+      "durationDays": { "min": 60, "max": 120 },
+      "cooldownDays": 240,
+      "weight": 6
+    },
+    {
+      "id": "economic_recovery",
+      "name": "Economic recovery",
+      "description": "Confidence returns after a slowdown. Buyers come back to the market and budgets loosen.",
+      "category": "economy",
+      "scope": "global",
+      "preconditions": [{ "metric": "demandModifierBp", "operator": "lte", "value": -500 }],
+      "effects": [{ "target": "segment_demand", "deltaBp": 1200 }],
+      "durationDays": { "min": 45, "max": 90 },
+      "cooldownDays": 240,
+      "weight": 12
+    },
+    {
+      "id": "new_market_opportunity",
+      "name": "New market opportunity",
+      "description": "A change in how one customer segment works opens up buyers who could not use software like this before. The pool of potential customers grows for a while.",
+      "category": "opportunity",
+      "scope": "random_segment",
+      "preconditions": [
+        { "metric": "elapsedDays", "operator": "gte", "value": 60 },
+        { "metric": "segmentPenetrationBp", "operator": "lte", "value": 3000 }
+      ],
+      "effects": [{ "target": "market_size", "deltaBp": 1500 }],
+      "durationDays": { "min": 90, "max": 180 },
+      "cooldownDays": 150,
+      "weight": 7
+    },
+    {
+      "id": "data_protection_rules",
+      "name": "New data protection rules",
+      "description": "New regulation forces extra security work. Hosting and compliance costs rise and marketing claims are more restricted.",
+      "category": "regulation",
+      "scope": "global",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 150 }],
+      "effects": [
+        { "target": "hosting_cost", "deltaBp": 800 },
+        { "target": "marketing_efficiency", "deltaBp": -500 }
+      ],
+      "durationDays": { "min": 120, "max": 240 },
+      "cooldownDays": 360,
+      "weight": 4
+    },
+    {
+      "id": "remote_work_boom",
+      "name": "Remote work boom",
+      "description": "More people work independently and from home. Freelancers look for tools in large numbers and are a little less price-sensitive.",
+      "category": "consumer",
+      "scope": "freelancers",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 60 }],
+      "effects": [
+        { "target": "segment_demand", "deltaBp": 2500 },
+        { "target": "price_sensitivity", "deltaBp": -500 }
+      ],
+      "durationDays": { "min": 60, "max": 120 },
+      "cooldownDays": 300,
+      "weight": 5
+    },
+    {
+      "id": "consumer_budget_tightening",
+      "name": "Budget tightening",
+      "description": "Customers review their subscriptions and cut what they can. Price sensitivity and cancellations rise for one segment.",
+      "category": "consumer",
+      "scope": "random_segment",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 75 }],
+      "effects": [
+        { "target": "price_sensitivity", "deltaBp": 2000 },
+        { "target": "churn", "deltaBp": 1500 }
+      ],
+      "durationDays": { "min": 45, "max": 90 },
+      "cooldownDays": 120,
+      "weight": 6
+    },
+    {
+      "id": "interest_rate_hike",
+      "name": "Interest rate hike",
+      "description": "Central banks raise rates. Bank loans cost more and investors become more cautious about valuations.",
+      "category": "interest_rates",
+      "scope": "global",
+      "preconditions": [
+        { "metric": "elapsedDays", "operator": "gte", "value": 60 },
+        { "metric": "loanRateDeltaBp", "operator": "lte", "value": 0 }
+      ],
+      "effects": [
+        { "target": "loan_rate", "deltaBp": 200 },
+        { "target": "investor_appetite", "deltaBp": -1000 }
+      ],
+      "durationDays": { "min": 90, "max": 180 },
+      "cooldownDays": 180,
+      "weight": 6
+    },
+    {
+      "id": "interest_rate_cut",
+      "name": "Interest rate cut",
+      "description": "Central banks lower rates. Borrowing gets cheaper and investors are willing to pay more for growth.",
+      "category": "interest_rates",
+      "scope": "global",
+      "preconditions": [
+        { "metric": "elapsedDays", "operator": "gte", "value": 120 },
+        { "metric": "loanRateDeltaBp", "operator": "gte", "value": 0 }
+      ],
+      "effects": [
+        { "target": "loan_rate", "deltaBp": -150 },
+        { "target": "investor_appetite", "deltaBp": 800 }
+      ],
+      "durationDays": { "min": 90, "max": 180 },
+      "cooldownDays": 180,
+      "weight": 5
+    },
+    {
+      "id": "tech_talent_shortage",
+      "name": "Tech talent shortage",
+      "description": "Demand for skilled people outpaces supply. Candidates ask for more money and the market rate for salaries rises.",
+      "category": "costs",
+      "scope": "global",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 90 }],
+      "effects": [{ "target": "salary_market", "deltaBp": 1200 }],
+      "durationDays": { "min": 90, "max": 180 },
+      "cooldownDays": 240,
+      "weight": 5
+    }
+  ]
+}

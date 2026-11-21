@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "Fictional SaaS company identities for AI competitors. Names, founders and taglines are invented; none refers to a real company, brand or person.",
+  "companies": [
+    { "id": "lumenly", "companyName": "Lumenly", "founderName": "Ingrid Vasquez", "tagline": "Simple invoicing that gets out of your way." },
+    { "id": "brightpath_labs", "companyName": "Brightpath Labs", "founderName": "Kofi Lindqvist", "tagline": "Onboarding flows your customers actually finish." },
+    { "id": "tallyforge", "companyName": "Tallyforge", "founderName": "Marta Okafor", "tagline": "Bookkeeping that keeps up with a busy week." },
+    { "id": "quillbase", "companyName": "Quillbase", "founderName": "Henrik Rezaei", "tagline": "One shared notebook for the whole team." },
+    { "id": "orbitwork", "companyName": "Orbitwork", "founderName": "Anika Bergstrom", "tagline": "Plan projects without the status meetings." },
+    { "id": "cobaltic", "companyName": "Cobaltic", "founderName": "Diego Mehta", "tagline": "Dashboards that tell you what to do next." },
+    { "id": "fernlane", "companyName": "Fernlane", "founderName": "Yara Kowalski", "tagline": "Scheduling for people who hate scheduling." },
+    { "id": "mintgrid", "companyName": "Mintgrid", "founderName": "Tomas Haddad", "tagline": "Spreadsheets with guardrails." },
+    { "id": "pebblestack", "companyName": "Pebblestack", "founderName": "Sana Moreau", "tagline": "Small tools, small prices, no surprises." },
+    { "id": "skyloom", "companyName": "Skyloom", "founderName": "Jonas Adeyemi", "tagline": "Customer support in one tidy inbox." },
+    { "id": "driftmark", "companyName": "Driftmark", "founderName": "Leila Petrov", "tagline": "Track every lead from first click to signed deal." },
+    { "id": "hexaroot", "companyName": "Hexaroot", "founderName": "Matteo Suzuki", "tagline": "Access control your auditors will like." },
+    { "id": "cedarbyte", "companyName": "Cedarbyte", "founderName": "Priya Ferreira", "tagline": "Back-office automation for growing shops." },
+    { "id": "plumeline", "companyName": "Plumeline", "founderName": "Soren Nguyen", "tagline": "Writing tools for teams that publish daily." },
+    { "id": "ashgate_systems", "companyName": "Ashgate Systems", "founderName": "Beatriz Novak", "tagline": "Reliable workflow software for mid-sized companies." },
+    { "id": "verdant_loop", "companyName": "Verdant Loop", "founderName": "Idris Santos", "tagline": "Measure your impact, then improve it." },
+    { "id": "kindleware", "companyName": "Kindleware", "founderName": "Chloe Ibrahim", "tagline": "Friendly software for people who do not like software." },
+    { "id": "zephyrdesk", "companyName": "Zephyrdesk", "founderName": "Ravi Johansson", "tagline": "A lighter way to run the front office." },
+    { "id": "marlowe_finch", "companyName": "Marlowe and Finch Software", "founderName": "Greta Chen", "tagline": "Contracts, approvals and signatures in one place." },
+    { "id": "ironvale", "companyName": "Ironvale", "founderName": "Emeka Rossi", "tagline": "Inventory and orders for makers and small manufacturers." }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "financial_manager",
+  "displayName": "Financial Manager",
+  "description": "Protects cash above everything. Keeps a long runway, prices at or above the market, hires slowly, avoids debt and reviews the books once a day in the evening.",
+  "weights": { "growth": 1500, "profitability": 3500, "quality": 1500, "marketShare": 1000, "cashSafety": 2500 },
+  "minRunwayMonths": 9,
+  "maxMarketingShareOfRevenueBp": 1500,
+  "pricingStanceBp": 10500,
+  "rdShareBp": 2000,
+  "hiringAggressiveness": 25,
+  "riskTolerance": 20,
+  "financingAppetite": 20,
+  "reactionDelayHours": 24,
+  "adaptivity": 40,
+  "dailyReviewHour": 18
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "description": "Rules that fill and refresh the single candidate pool shared by every company in a season.",
+  "pools": [
+    { "roleId": "developer", "poolSize": 30, "newCandidatesPerDayMax": 3, "skillMean": 50, "skillStdDev": 15 },
+    { "roleId": "sales_manager", "poolSize": 20, "newCandidatesPerDayMax": 2, "skillMean": 50, "skillStdDev": 15 },
+    { "roleId": "marketing_specialist", "poolSize": 20, "newCandidatesPerDayMax": 2, "skillMean": 50, "skillStdDev": 15 }
+  ],
+  "refreshHour": 0,
+  "availabilityDays": { "min": 14, "max": 45 },
+  "skill": { "min": 10, "max": 95, "sampler": "irwin_hall_4" },
+  "experience": { "skillAnchor": 30, "skillPointsPerYear": 8, "noiseYears": 2, "maxYears": 20 },
+  "askingSalary": {
+    "skillWeightBp": 6000,
+    "experienceWeightBp": 4000,
+    "experienceCapYears": 15,
+    "noiseBp": 1000,
+    "roundingCents": 1000
+  },
+  "offerAcceptance": {
+    "reservationDiscountBp": 1000,
+    "appealLiveProductBp": 200,
+    "appealGrowthBp": 300,
+    "growthThresholdBp": 1000,
+    "penaltyMissedPayrollBp": 500,
+    "penaltyInsolventBp": 1000,
+    "appealMinBp": -1500,
+    "appealMaxBp": 500
+  }
+}
