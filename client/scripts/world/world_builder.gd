@@ -23,6 +23,8 @@ func _init(parent: Node3D) -> void:
 
 func build(preset_name: String = "") -> void:
 	var quality: Dictionary = WorldQuality.settings(preset_name)
+	if root.is_inside_tree():
+		WorldQuality.apply_to_viewport(root.get_viewport(), quality)
 	sky = EnvironmentBuilder.new()
 	sky.build(root, quality)
 	office = OfficeBuilder.new(root)

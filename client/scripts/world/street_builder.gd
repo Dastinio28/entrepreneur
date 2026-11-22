@@ -31,6 +31,8 @@ func build() -> void:
 	_skyline()
 	_trees_and_lamps()
 	_parked_cars()
+	_traffic()
+	_pedestrians()
 	_invisible_bounds()
 
 
@@ -90,13 +92,13 @@ func _office_side_row() -> void:
 	_row(right, 6.4, 1.0, FRONT_Z, 0.0)
 	# Back row behind the office so the camera never looks at an empty horizon.
 	var back: Array[String] = ["city/commercial/building-n", "city/commercial/building-i", "city/commercial/building-l", "city/commercial/building-m", "city/commercial/building-j"]
-	_row(back, -18.0, 1.0, -4.5, 0.0)
+	_row(back, -18.0, 1.0, -4.5, 0.0, false)
 
 
 func _far_side_row() -> void:
 	var z: float = ROAD_Z + TILE * 0.5 + SIDEWALK_DEPTH
 	var row: Array[String] = ["city/commercial/building-e", "city/commercial/building-k", "city/commercial/building-b", "city/commercial/building-i", "city/commercial/building-f", "city/commercial/building-j", "city/commercial/building-a", "city/commercial/building-g", "city/commercial/building-l"]
-	_row(row, -29.0, 1.0, z, 180.0)
+	_row(row, -29.0, 1.0, z, 180.0, false)
 
 
 func _skyline() -> void:
@@ -105,19 +107,22 @@ func _skyline() -> void:
 	var x: float = -44.0
 	for path: String in towers:
 		var size: Vector3 = AssetLibrary.footprint(path, TILE)
-		_put(path, Vector3(x + size.x * 0.5, 0.0, z), 180.0, {"scale": TILE, "solid": true})
+		var tower: Node3D = _put(path, Vector3(x + size.x * 0.5, 0.0, z), 180.0, {"scale": TILE, "solid": true})
+		AssetLibrary.set_casts_shadows(tower, false)
 		x += size.x + 6.0
 
 
 ## Places a row of buildings from `start_x`, advancing by `direction` (+1 right, -1 left),
 ## with every front face on the plane z = `front_z`.
-func _row(paths: Array[String], start_x: float, direction: float, front_z: float, yaw: float) -> void:
+func _row(paths: Array[String], start_x: float, direction: float, front_z: float, yaw: float, casts_shadows: bool = true) -> void:
 	var x: float = start_x
 	for path: String in paths:
 		var size: Vector3 = AssetLibrary.footprint(path, TILE)
 		var center_x: float = x + direction * size.x * 0.5
 		# Buildings opposite the office (yaw 180) face -z, so their front plane is the near edge.
-		_put(path, Vector3(center_x, 0.0, front_z), yaw, {"scale": TILE, "solid": true, "anchor": "front"})
+		var building: Node3D = _put(path, Vector3(center_x, 0.0, front_z), yaw, {"scale": TILE, "solid": true, "anchor": "front"})
+		if not casts_shadows:
+			AssetLibrary.set_casts_shadows(building, false)
 		x += direction * (size.x + 0.5)
 
 
@@ -128,24 +133,51 @@ func _trees_and_lamps() -> void:
 	var index: int = 0
 	while x <= 28.0:
 		var tree: String = "city/suburban/tree-large" if index % 2 == 0 else "city/suburban/tree-small"
-		_put(tree, Vector3(x + 3.0, 0.0, near_z), index * 47.0, {"scale": TILE, "collider": Vector3(0.5, 4.0, 0.5)})
+		_put(tree, Vector3(x + 3.0, 0.0, near_z), index * 47.0, {"scale": TILE * 0.8, "collider": Vector3(0.5, 4.0, 0.5)})
 		_put("city/roads/light-curved", Vector3(x, 0.0, far_z), 0.0 if index % 2 == 0 else 180.0, {"scale": TILE * 0.8, "collider": Vector3(0.3, 4.0, 0.3)})
 		if index % 3 == 0:
-			_put(tree, Vector3(x + 4.5, 0.0, far_z + 1.2), index * 31.0, {"scale": TILE, "collider": Vector3(0.5, 4.0, 0.5)})
+			_put(tree, Vector3(x + 4.5, 0.0, far_z + 1.2), index * 31.0, {"scale": TILE * 0.8, "collider": Vector3(0.5, 4.0, 0.5)})
 		x += 9.0
 		index += 1
 
 
 func _parked_cars() -> void:
-	var near_lane: float = ROAD_Z + 1.9
-	var far_lane: float = ROAD_Z - 1.9
+	var curb_lane: float = ROAD_Z - 2.6
 	var cars: Array = [
-		["cars/sedan", -21.0, near_lane, 90.0], ["cars/suv", -12.0, near_lane, 90.0],
-		["cars/taxi", 12.5, far_lane, 270.0], ["cars/hatchback-sports", 21.0, near_lane, 90.0],
-		["cars/van", -4.0, far_lane, 270.0], ["cars/delivery", -24.0, far_lane, 270.0],
+		["cars/sedan", -21.0, 90.0], ["cars/suv", -12.0, 270.0],
+		["cars/taxi", 12.5, 90.0], ["cars/hatchback-sports", 21.0, 270.0],
+		["cars/van", -4.0, 90.0], ["cars/delivery", -26.0, 270.0],
 	]
 	for car: Array in cars:
-		_put(str(car[0]), Vector3(float(car[1]), 0.0, float(car[2])), float(car[3]), {"scale": CAR_SCALE, "solid": true})
+		_put(str(car[0]), Vector3(float(car[1]), 0.0, curb_lane), float(car[2]), {"scale": CAR_SCALE, "solid": true})
+
+
+## Two cars keep driving along the road, one per lane.
+func _traffic() -> void:
+	var lanes: Array = [["cars/sedan-sports", ROAD_Z - 0.3, -1.0, 4.5, 20.0], ["cars/suv-luxury", ROAD_Z + 2.1, 1.0, 4.0, -18.0]]
+	for lane: Array in lanes:
+		var car: TrafficCar = TrafficCar.new()
+		car.setup(str(lane[0]), float(lane[1]), float(lane[2]), float(lane[3]), float(lane[4]), STREET_HALF_LENGTH + 4.0)
+		root.add_child(car)
+
+
+## Background people on both sidewalks.
+func _pedestrians() -> void:
+	var near_a: float = FRONT_Z + 2.8
+	var near_b: float = FRONT_Z + 1.4
+	var far: float = ROAD_Z + TILE * 0.5 + 1.8
+	var walkers: Array = [
+		["female-b", Vector3(-26.0, 0.0, near_a), Vector3(26.0, 0.0, near_a), 1.5, 0.0],
+		["male-e", Vector3(24.0, 0.0, near_b), Vector3(-22.0, 0.0, near_b), 1.2, 0.0],
+		["female-a", Vector3(-12.0, 0.0, far), Vector3(24.0, 0.0, far), 1.4, 0.0],
+		["male-f", Vector3(20.0, 0.0, far + 1.0), Vector3(-26.0, 0.0, far + 1.0), 1.7, 0.0],
+		["female-c", Vector3(-8.0, 0.0, far + 0.6), Vector3(-8.0, 0.0, far + 0.6), 0.0, 90.0],
+		["male-c", Vector3(-6.6, 0.0, far + 0.6), Vector3(-6.6, 0.0, far + 0.6), 0.0, 270.0],
+	]
+	for walker: Array in walkers:
+		var person: Pedestrian = Pedestrian.new()
+		person.setup(str(walker[0]), walker[1], walker[2], float(walker[3]), float(walker[4]))
+		root.add_child(person)
 
 
 ## Invisible walls keep the player on the street block and out of the lawn void.

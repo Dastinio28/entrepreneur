@@ -33,7 +33,12 @@ func setup(text: String, world_position: Vector3, reach_metres: float, highlight
 
 ## True when `player_pos` is inside the reach radius (height is ignored).
 func in_reach(player_pos: Vector3) -> bool:
-	return flat_distance(player_pos, global_position) <= reach
+	return flat_distance(player_pos, world_position()) <= reach
+
+
+## Position in world space (falls back to the local position before the node is in a tree).
+func world_position() -> Vector3:
+	return global_position if is_inside_tree() else position
 
 
 func activate() -> void:
@@ -49,7 +54,7 @@ static func pick(player_pos: Vector3, candidates: Array[Interactable]) -> Intera
 	var best: Interactable = null
 	var best_distance: float = INF
 	for candidate: Interactable in candidates:
-		var d: float = flat_distance(player_pos, candidate.global_position)
+		var d: float = flat_distance(player_pos, candidate.world_position())
 		if d <= candidate.reach and d < best_distance:
 			best = candidate
 			best_distance = d

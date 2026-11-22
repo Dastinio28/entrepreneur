@@ -76,8 +76,13 @@ func _shell() -> void:
 	for ix: int in range(4):
 		var x: float = -3.0 + 2.0 * ix
 		_put("furniture/wall", x, -HALF_Z, 0.0, 0.0, accent_wall if ix < 2 else wall_opts)
-		var front_piece: String = "furniture/wallDoorway" if ix == 3 else "furniture/wallWindow"
-		_put(front_piece, x, HALF_Z, 180.0, 0.0, wall_opts)
+		if ix == 3:
+			# The doorway piece keeps a 1 m opening: only the two jambs are solid.
+			var jamb: Array = [Vector3(0.5, WALL_HEIGHT, 0.18), Vector3(0.75, WALL_HEIGHT * 0.5, -0.09)]
+			var other_jamb: Array = [Vector3(0.5, WALL_HEIGHT, 0.18), Vector3(-0.75, WALL_HEIGHT * 0.5, -0.09)]
+			_put("furniture/wallDoorway", x, HALF_Z, 180.0, 0.0, {"anchor": "front", "colliders": [jamb, other_jamb]})
+		else:
+			_put("furniture/wallWindow", x, HALF_Z, 180.0, 0.0, wall_opts)
 	_put("furniture/wall", -HALF_X, -2.0, 90.0, 0.0, wall_opts)
 	_put("furniture/wallWindow", -HALF_X, 0.0, 90.0, 0.0, wall_opts)
 	_put("furniture/wall", -HALF_X, 2.0, 90.0, 0.0, wall_opts)
@@ -207,6 +212,7 @@ func _books() -> void:
 	var books: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	books.name = "Books"
 	books.multimesh = multi
+	books.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(books)
 
 

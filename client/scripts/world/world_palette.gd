@@ -15,6 +15,7 @@ const LEAF: Color = Color("#4E9A5B")
 const ACCENT: Color = Color("#4C8DFF")
 const TERRACOTTA: Color = Color("#C46A49")
 const SAND: Color = Color("#D9CDBA")
+const WARM_TINT: Color = Color(1.06, 0.99, 0.9)
 
 const DEFAULTS: Dictionary = {
 	"wood": OAK,
@@ -49,6 +50,26 @@ static func apply(model: Node, overrides: Dictionary = {}) -> void:
 			if color == null and key != "glass" and key != "lamp":
 				continue
 			mi.set_surface_override_material(i, _graded(source as BaseMaterial3D, key, color))
+
+
+## Warm tint for the city and car kits (their colour atlases lean cold and grey); one cached
+## material per source material.
+static func warm(model: Node) -> void:
+	for mi: MeshInstance3D in AssetLibrary.meshes_of(model):
+		if mi.mesh == null:
+			continue
+		for i: int in mi.mesh.get_surface_count():
+			var source: Material = mi.mesh.surface_get_material(i)
+			if not (source is BaseMaterial3D):
+				continue
+			var cache_key: String = "warm:%d" % source.get_instance_id()
+			if not _material_cache.has(cache_key):
+				var tinted: StandardMaterial3D = (source as BaseMaterial3D).duplicate() as StandardMaterial3D
+				tinted.albedo_color = WARM_TINT
+				tinted.roughness = 0.85
+				tinted.metallic_specular = 0.3
+				_material_cache[cache_key] = tinted
+			mi.set_surface_override_material(i, _material_cache[cache_key])
 
 
 static func _graded(source: BaseMaterial3D, key: String, color: Variant) -> StandardMaterial3D:

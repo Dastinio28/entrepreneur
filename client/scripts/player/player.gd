@@ -64,7 +64,7 @@ func _ready() -> void:
 	_pivot.name = "CameraPivot"
 	_pivot.top_level = true
 	add_child(_pivot)
-	_pivot.global_position = global_position + Vector3(0.0, CAMERA_FOCUS_HEIGHT, 0.0)
+	_pivot.position = (global_position if is_inside_tree() else position) + Vector3(0.0, CAMERA_FOCUS_HEIGHT, 0.0)
 	_arm = SpringArm3D.new()
 	_arm.spring_length = ZOOM_DEFAULT
 	_arm.margin = 0.25

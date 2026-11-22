@@ -31,11 +31,18 @@ func _ready() -> void:
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", MUTED)
 	_hint_panel.add_child(hint)
-	_hint_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hint_panel.position.y -= 24.0
-	add_child(_hint_panel)
+	# Bottom-centre placement through containers, so it adapts to any window size.
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_bottom", 28)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_END
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(_hint_panel)
+	margin.add_child(column)
+	add_child(margin)
 	var fade: Tween = create_tween()
 	fade.tween_interval(HINT_SECONDS)
 	fade.tween_property(_hint_panel, "modulate:a", 0.0, 1.2)

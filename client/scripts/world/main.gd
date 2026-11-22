@@ -27,6 +27,9 @@ func _ready() -> void:
 	player = Player.new()
 	player.mouse_sensitivity = settings.mouse_sensitivity
 	player.position = SPAWN_POSITION
+	var spawn_override: PackedStringArray = OS.get_environment("ENTREPRENEUR_SPAWN").split(",", false) # "x,z" for screenshots
+	if spawn_override.size() == 2:
+		player.position = Vector3(float(spawn_override[0]), 0.05, float(spawn_override[1]))
 	add_child(player)
 	api = ApiClient.new()
 	add_child(api)
@@ -55,10 +58,23 @@ func _ready() -> void:
 		api.login(api.player_name())
 	if OS.get_environment("ENTREPRENEUR_SEATED") == "1": # screenshots: founder already at the desk
 		player.snap_to_seat(_builder.seat_position, _builder.seat_yaw_deg, _builder.computer_position)
-	if ShotRig.requested() != "":
+	if ShotRig.requested() != "" and ShotRig.SHOTS.has(ShotRig.requested()):
 		layer.visible = false
 		player.input_enabled = false
 		ShotRig.apply(self, ShotRig.requested())
+	if PerfProbe.requested() != "":
+		var probe: PerfProbe = PerfProbe.new()
+		probe.player = player
+		add_child(probe)
+		player.input_enabled = false
+	if OS.get_environment("ENTREPRENEUR_WALKCHECK") == "1": # developer check of collisions and the route to the street
+		var check: WalkCheck = WalkCheck.new()
+		check.player = player
+		add_child(check)
+	if OS.get_environment("ENTREPRENEUR_SESSIONCHECK") == "1": # developer check of sitting down and standing up
+		var session: SessionCheck = SessionCheck.new()
+		session.main = self
+		add_child(session)
 	if OS.get_environment("ENTREPRENEUR_OPEN_COMPUTER") == "1": # used for automated screenshots
 		_open_computer(true)
 	if OS.get_environment("ENTREPRENEUR_OPEN_SETTINGS") == "1": # used for automated screenshots

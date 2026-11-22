@@ -41,7 +41,7 @@ func _make_environment(quality: Dictionary) -> Environment:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Filmic response without the grey wash: AgX keeps the warm oak and the saturated sky.
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.92
 	env.tonemap_white = 6.0
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.14
@@ -56,6 +56,8 @@ func _make_environment(quality: Dictionary) -> Environment:
 	env.glow_intensity = 0.55
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.04
+	for level: int in range(7):
+		env.set_glow_level(level, 1.0 if level == 2 or level == 4 else 0.0)
 	env.glow_hdr_threshold = 1.15
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.fog_enabled = true
@@ -86,7 +88,13 @@ func _make_sun(quality: Dictionary) -> DirectionalLight3D:
 	light.shadow_bias = 0.04
 	light.shadow_normal_bias = 1.2
 	light.shadow_blur = 1.0
-	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if int(quality["shadow_splits"]) == 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	match int(quality["shadow_splits"]):
+		1:
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		2:
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		_:
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	light.directional_shadow_max_distance = float(quality["shadow_distance"])
 	light.directional_shadow_split_1 = 0.2
 	return light

@@ -23,6 +23,7 @@ static func scene(path: String) -> PackedScene:
 ##           at half size: use 2.0)
 ##   solid   add a box collider fitted to the model's bounds
 ##   collider Vector3 size of a box collider centred on the footprint (overrides `solid`)
+##   colliders Array of [size, centre] boxes in holder space (overrides both, e.g. a doorway)
 ##   inset   metres to shrink the collider on each horizontal side
 ##   recolor kit material name -> colour overrides (furniture kit only)
 ##   anchor  "center" (default) or "front": the model's front face (max z) sits on `pos.z`,
@@ -34,6 +35,7 @@ static func place(parent: Node3D, path: String, pos: Vector3, yaw_deg: float = 0
 	var model_scale: Vector3 = scale_opt if scale_opt is Vector3 else Vector3.ONE * float(scale_opt)
 	var holder: Node3D = Node3D.new()
 	holder.name = path.get_file()
+	holder.set_meta("model", path) # duplicate names get mangled by the engine; the path stays findable
 	holder.position = pos
 	holder.rotation_degrees.y = yaw_deg
 	var model: Node3D = packed.instantiate()
@@ -45,7 +47,12 @@ static func place(parent: Node3D, path: String, pos: Vector3, yaw_deg: float = 0
 	holder.add_child(model)
 	if path.begins_with("furniture/"):
 		WorldPalette.apply(model, opts.get("recolor", {}))
-	if opts.has("collider"):
+	elif path.begins_with("city/") or path.begins_with("cars/"):
+		WorldPalette.warm(model)
+	if opts.has("colliders"):
+		for box_spec: Array in opts["colliders"]:
+			add_box_collider(holder, box_spec[0], box_spec[1])
+	elif opts.has("collider"):
 		var custom: Vector3 = opts["collider"]
 		add_box_collider(holder, custom, Vector3(0.0, custom.y * 0.5, (center.z - z_anchor) * model_scale.z))
 	elif bool(opts.get("solid", false)):
@@ -107,3 +114,10 @@ static func footprint(path: String, model_scale: float = 1.0) -> Vector3:
 	var size: Vector3 = local_aabb(instance).size * model_scale
 	instance.free()
 	return size
+
+
+## Turns shadow casting on or off for every mesh below `node` (distant props skip it).
+static func set_casts_shadows(node: Node, enabled: bool) -> void:
+	var mode: GeometryInstance3D.ShadowCastingSetting = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mi: MeshInstance3D in meshes_of(node):
+		mi.cast_shadow = mode
