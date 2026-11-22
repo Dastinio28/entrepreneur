@@ -1,4 +1,4 @@
-Status: Phases 1–5 v1, round 2 in progress — 2026-11-22 — living document
+Status: Phases 1–5 done, Phase 6 round 2 merged — 2026-11-22 — living document
 
 # ENTREPRENEUR — Roadmap
 
@@ -16,7 +16,7 @@ never a pile of untested code. A phase is done only when its "Done when" list is
 | 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **Done** (round 1, 2026-11-22): WebSocket protocol v1 (`/v1/ws`, push updates, idempotent commands, resync, limits) + SQLite persistence (snapshots, command log, rotating backups, recovery); HTTP `/state` + `/command` kept as deprecated fallback; email/password auth still pending |
 | 4 — AI competitors | Five AI profiles playing through the same command pipeline | **v1 done** (2026-11-22): rule-based, deterministic, constraint-tested |
 | 5 — Seasonal competition | Season lifecycle, registration, human/AI fill, rankings, archive, history | **v1 done** (2026-11-22): 8 seats, rankings + 5 secondary, archive, automatic new season |
-| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | In progress: Entrepreneur OS (round 1), onboarding, SQLite done; round 2 = balancing, hiring offers, notifications, season end/history, audio, founder appearance |
+| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | In progress: Entrepreneur OS, onboarding, SQLite (round 1); balancing, hiring offers, notifications, season end + history, audio, founder looks (round 2). Pending: email/password auth, riskier AI cash management, by-ear audio pass |
 | 7 — Release candidate | Test hardening, load and security tests, performance, Windows build, deployment | Planned |
 
 Phases 1 (client only) and 2 (server only) touch disjoint code and can be developed in parallel.
@@ -178,3 +178,23 @@ Decided by default (night of 22/11), all reversible:
 
 Next steps: animations and settings menu (Phase 1), balancing pass with `npm run sim`, SQLite
 persistence, security tests.
+
+## Round 2 — 2026-11-22 (scheduled run)
+
+Three tracks in worktrees, merged on `main`; `npm run check`: 253 server + 179 client tests green.
+- **Balancing**: `npm run sim -- --seeds a-b --policy none|idle|competent|top`, scripted benchmark
+  players on the real command pipeline, calibration test. Competent player month-24 median MRR
+  €26.9k (band €20–60k), best/weakest AI profile factor 2.2, 0 AI bankruptcies; payroll now paid
+  partially with daily arrears instead of all-or-nothing. Table in ECONOMY_RULES §28.3.
+- **Secondary rankings**: sliding windows of completed months, `n/a` below data/MRR thresholds,
+  `display` strings with units.
+- **Hiring offers** (`MAKE_HIRE_OFFER`, `WITHDRAW_HIRE_OFFER`): candidates choose among all
+  companies' offers after 3 days; `HIRE_CANDIDATE` deprecated (makes an offer at the asking salary).
+- **Contracts**: command results carry `type`/`targetId`/`message`; view `rules`, `notifications`
+  (+ WS `notification` push), `seasonResult`, `seasonHistory`.
+- **UI**: offer flow, rules-driven limits, notification centre with bell, season end modal, Seasons app.
+- **Ambience**: Kenney CC0 UI and footstep sounds, procedural office/street ambience with crossfade,
+  four audio buses with volume sliders, founder look picker (7 Kenney variants) applied live.
+
+Known gaps: AI never hits a cash crunch (runway floor), scripted top player ≈ €40k MRR (target p95
+≥ €150k), competent bot ranks 7.4/8 on average, unfilled human seats leave fewer than 8 companies.
