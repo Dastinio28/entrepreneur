@@ -1,5 +1,5 @@
 extends TestCase
-## The nine desktop apps rendered against sample server views: content, empty states and the
+## The ten desktop apps rendered against sample server views: content, empty states and the
 ## exact commands their buttons send (money always in integer cents).
 
 var _sent: Array[Dictionary] = []
@@ -15,7 +15,7 @@ func _make(script_class: GDScript, view: Dictionary) -> UIApp:
 
 
 func _apps() -> Array[GDScript]:
-	return [DashboardApp, CompanyApp, ProductApp, TeamApp, MarketApp, FinanceApp, InvestorsApp, RankingsApp, NewsApp]
+	return [DashboardApp, CompanyApp, ProductApp, TeamApp, MarketApp, FinanceApp, InvestorsApp, RankingsApp, SeasonsApp, NewsApp]
 
 
 func test_every_app_renders_a_full_view() -> void:

@@ -20,6 +20,12 @@ var _seen_offers: Dictionary = {}
 var _seen_state: bool = false
 var _overdue_warned: bool = false
 var _built: bool = false
+var _notifications: NotificationCenter = NotificationCenter.new()
+var _season_prompted: Dictionary = {}
+var _bell: Button
+var _bell_badge: PanelContainer
+var _notification_panel: NotificationPanel
+var _season_panel: SeasonEndPanel
 
 var _company_label: Label
 var _day_label: Label
@@ -45,6 +51,8 @@ func setup(client: ApiClient) -> void:
 	api.state_updated.connect(_on_state)
 	api.connection_changed.connect(_on_connection)
 	api.command_finished.connect(_on_command)
+	if api.has_signal("notification_received"):
+		api.connect("notification_received", _on_notification)
 	if _built:
 		_login.set_player_name(api.player_name())
 		_update_connection(api.online, "Offline" if not api.online else "Connected")
@@ -68,6 +76,16 @@ func _ready() -> void:
 	_build_apps()
 	body.add_child(_build_dock())
 	body.add_child(_build_main())
+	_notification_panel = NotificationPanel.new()
+	_notification_panel.read_all_requested.connect(_mark_notifications_read)
+	_notification_panel.dismissed.connect(close_notifications)
+	add_child(_notification_panel)
+	_season_panel = SeasonEndPanel.new()
+	_season_panel.dismissed.connect(func() -> void: _season_panel.hide())
+	_season_panel.history_requested.connect(func() -> void:
+		_season_panel.hide()
+		select_app("seasons"))
+	add_child(_season_panel)
 	_toasts = ToastHost.new()
 	add_child(_toasts)
 	_built = true
@@ -79,12 +97,16 @@ func _ready() -> void:
 
 func _build_apps() -> void:
 	_apps = [DashboardApp.new(), CompanyApp.new(), ProductApp.new(), TeamApp.new(), MarketApp.new(),
-		FinanceApp.new(), InvestorsApp.new(), RankingsApp.new(), NewsApp.new()]
+		FinanceApp.new(), InvestorsApp.new(), RankingsApp.new(), SeasonsApp.new(), NewsApp.new()]
 	for app: UIApp in _apps:
 		_by_id[app.app_id] = app
 		app.visible = false
 		app.command_requested.connect(_send_command)
-		app.navigate.connect(func(target: String) -> void: select_app(target))
+		app.navigate.connect(func(target: String) -> void:
+			if target == "season_result":
+				show_season_result()
+			else:
+				select_app(target))
 
 
 # ------------------------------------------------------------------ layout
@@ -111,6 +133,7 @@ func _build_topbar() -> Control:
 	row.add_child(UIKit.spacer())
 	row.add_child(_topbar_day())
 	row.add_child(_topbar_cash())
+	row.add_child(_topbar_bell())
 	row.add_child(_topbar_connection())
 	var close: Button = UIKit.button("Esc", "GhostButton", "x", func() -> void: closed.emit())
 	close.tooltip_text = "Leave the computer"
@@ -140,6 +163,17 @@ func _topbar_cash() -> Control:
 	_cash_value = UIKit.label("-", "TopbarValue")
 	box.add_child(_cash_value)
 	return box
+
+
+func _topbar_bell() -> Control:
+	_bell = UIKit.button("", "GhostButton", "bell", toggle_notifications)
+	_bell.tooltip_text = "Notifications"
+	_bell.custom_minimum_size = Vector2(44, 40)
+	_bell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bell_badge = _make_badge(_bell)
+	_bell_badge.offset_right = -2
+	_bell_badge.offset_top = -4
+	return _bell
 
 
 func _topbar_connection() -> Control:
@@ -334,6 +368,7 @@ func open() -> void:
 func _on_state(state: Dictionary) -> void:
 	_update_topbar(state)
 	_notify_changes(state)
+	_check_season_end(state)
 	if visible:
 		_render(false)
 
@@ -378,8 +413,15 @@ func _update_topbar(state: Dictionary) -> void:
 	_cash_value.add_theme_color_override("font_color", UITheme.LOSS if cash < 0 else UITheme.TEXT)
 
 
-## Toasts for things the player did not trigger: new investor offers, missed payroll.
+## Things the player did not trigger. Servers that send `notifications` drive the bell and the
+## toasts from them; for an older view the same events are derived here (new offers, missed payroll).
 func _notify_changes(state: Dictionary) -> void:
+	if state.has("notifications"):
+		for n: Dictionary in _notifications.ingest_snapshot(state.get("notifications")):
+			_toast_notification(n)
+		_refresh_notifications()
+		_seen_state = true
+		return
 	var company: Dictionary = UIViewModel.company(state)
 	var fresh: Array[String] = []
 	for o: Variant in company.get("offers", []):
@@ -396,6 +438,73 @@ func _notify_changes(state: Dictionary) -> void:
 	_seen_state = true
 
 
+## A live `notification` push from the server (the snapshot copy of the same id is ignored).
+func _on_notification(notification: Dictionary) -> void:
+	if _notifications.push(notification):
+		_toast_notification(notification)
+		_refresh_notifications()
+
+
+func _toast_notification(n: Dictionary) -> void:
+	var text: String = str(n.get("title", ""))
+	var body: String = str(n.get("body", ""))
+	if body != "":
+		text += "\n" + body
+	_toasts.show_toast(text, NotificationCenter.tone_of(n.get("severity", "info")))
+
+
+func notification_center() -> NotificationCenter:
+	return _notifications
+
+
+func toggle_notifications() -> void:
+	if _notification_panel.visible:
+		close_notifications()
+		return
+	_notification_panel.refresh(_notifications)
+	_notification_panel.show()
+	UIKit.fade_in(_notification_panel, UITheme.MOTION_FAST)
+
+
+func close_notifications() -> void:
+	if _notification_panel != null:
+		_notification_panel.hide()
+
+
+func _mark_notifications_read() -> void:
+	_notifications.mark_all_read()
+	_refresh_notifications()
+
+
+func _refresh_notifications() -> void:
+	if _bell_badge == null:
+		return
+	var unread: int = _notifications.unread_count()
+	_bell_badge.visible = unread > 0
+	if unread > 0:
+		(_bell_badge.get_child(0) as Label).text = str(mini(unread, 99))
+	if _notification_panel.visible:
+		_notification_panel.refresh(_notifications)
+
+
+# ------------------------------------------------------------------ season end
+## Opens the final-standings modal once per ended season; `show_season_result` reopens it on demand.
+func _check_season_end(state: Dictionary) -> void:
+	if not UIViewModel.season_ended(state):
+		_season_panel.hide()
+		return
+	var key: String = str(state.get("seasonId", ""))
+	if _season_prompted.has(key):
+		return
+	_season_prompted[key] = true
+	_season_panel.show_result(state)
+
+
+func show_season_result() -> void:
+	if api != null and not api.state.is_empty():
+		_season_panel.show_result(api.state)
+
+
 func _send_command(command: Dictionary, ok_text: String) -> void:
 	if api == null:
 		return
@@ -404,11 +513,12 @@ func _send_command(command: Dictionary, ok_text: String) -> void:
 
 
 func _on_command(result: Dictionary) -> void:
-	var ok_text: String = _ok_texts.pop_front() if not _ok_texts.is_empty() else "Done"
+	var queued: String = _ok_texts.pop_front() if not _ok_texts.is_empty() else ""
+	var view: Dictionary = api.state if api != null else {}
 	if bool(result.get("ok", false)):
-		_toasts.show_toast(ok_text, "good")
+		_toasts.show_toast(CommandText.success(result, view, queued), "good")
 	else:
-		_toasts.show_toast(str(result.get("message", "The server refused the command.")), "bad")
+		_toasts.show_toast(CommandText.failure(result), "bad")
 	_render(true)
 
 
@@ -418,9 +528,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_handled()
-		closed.emit()
+		if _season_panel.visible:
+			_season_panel.hide()
+		elif _notification_panel.visible:
+			close_notifications()
+		else:
+			closed.emit()
 	elif event is InputEventKey and event.pressed and not event.echo and not _is_editing():
 		var index: int = (event as InputEventKey).keycode - KEY_1
+		if (event as InputEventKey).keycode == KEY_0:
+			index = 9
 		if index >= 0 and index < _apps.size() and _dock.visible:
 			_handled()
 			select_app(_apps[index].app_id)

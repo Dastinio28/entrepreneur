@@ -4,7 +4,9 @@ extends Control
 ## Env: ENTREPRENEUR_NAME (founder to log in as), ENTREPRENEUR_SERVER (server URL),
 ## PREVIEW_APP (app id to show), PREVIEW_OFFLINE=1 (show the sign-in screen without logging in),
 ## PREVIEW_SETTINGS=1 (open the pause menu on top),
-## PREVIEW_PRESS (text of a button to press 1.5 s after the view loads, to check commands end to end).
+## PREVIEW_PRESS (text of a button to press 1.5 s after the view loads, to check commands end to end),
+## PREVIEW_FIXTURE (`running` or `ended`: show a sample season instead of a server's view),
+## PREVIEW_NOTIFICATIONS=1 (push a live notification and open the notification centre).
 
 var api: ApiClient
 var computer: ComputerUI
@@ -22,8 +24,11 @@ func _ready() -> void:
 	var app: String = OS.get_environment("PREVIEW_APP")
 	if app != "":
 		computer.select_app(app, false)
+	var fixture: String = OS.get_environment("PREVIEW_FIXTURE")
+	if fixture != "":
+		_load_fixture(fixture)
 	var founder: String = OS.get_environment("ENTREPRENEUR_NAME")
-	if founder != "" and OS.get_environment("PREVIEW_OFFLINE") != "1":
+	if fixture == "" and founder != "" and OS.get_environment("PREVIEW_OFFLINE") != "1":
 		api.login(founder)
 		api.state_updated.connect(func(_s: Dictionary) -> void:
 			if app != "" and computer.current_app_id() != app:
@@ -46,3 +51,15 @@ func _press(text: String) -> void:
 			b.pressed.emit()
 			return
 	push_warning("Preview: no enabled button labelled %s" % text)
+
+
+## Feeds a sample season through the same signal a server view arrives on.
+func _load_fixture(kind: String) -> void:
+	api.state = UISampleData.ended_state() if kind == "ended" else UISampleData.state_v2()
+	api.online = true
+	api.state_updated.emit(api.state)
+	api.connection_changed.emit(true, "Sample data")
+	if OS.get_environment("PREVIEW_NOTIFICATIONS") == "1":
+		computer._on_notification({"id": "n_10", "day": 250, "kind": "event", "severity": "warning", "title": "Competitor launched a cheaper plan",
+			"body": "Plumeline cut its freelancer price by 15%."})
+		computer.toggle_notifications()

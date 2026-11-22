@@ -83,17 +83,39 @@ func _category_grid(secondary: Dictionary) -> Control:
 			card.body.add_child(UIKit.label("No leader yet.", "Muted"))
 		for i: int in range(mini(list.size(), 3)):
 			var entry: Dictionary = list[i]
-			var value: String = UIKit.percent_bp(entry.get("value", 0)) if cat[3] == "bp" else UIKit.count(entry.get("value", 0))
+			var shown: Dictionary = _entry_value(entry, str(cat[3]))
 			var row: HBoxContainer = UIKit.hbox(UITheme.S8)
 			row.add_child(UIKit.label("%d" % (i + 1), "NumMuted"))
 			var n: Label = UIKit.label(str(entry.get("companyName", "")), "Subheading" if i == 0 else "")
 			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			n.clip_text = true
 			row.add_child(n)
-			row.add_child(UIKit.label(value, "Num"))
+			var value_label: Label = UIKit.label(str(shown.text), "NumMuted" if bool(shown.muted) else "Num")
+			value_label.tooltip_text = str(shown.hint)
+			row.add_child(value_label)
 			card.body.add_child(row)
 		grid.add_child(card)
 	return grid
+
+
+## {text, muted, hint} for a leaderboard value. The server's `display` string (units included)
+## wins; a null value is "n/a" (not enough data yet) and shown muted; old views fall back to the number.
+func _entry_value(entry: Dictionary, kind: String) -> Dictionary:
+	var display: Variant = entry.get("display")
+	var value: Variant = entry.get("value")
+	var unit: String = str(entry.get("unit", ""))
+	var hint: String = ""
+	if display is String and display != "":
+		var text: String = display
+		var missing: bool = value == null or text.to_lower() == "n/a"
+		if missing:
+			hint = "Not enough data yet"
+		elif unit != "":
+			hint = unit
+		return {"text": text, "muted": missing, "hint": hint}
+	if value == null:
+		return {"text": "n/a", "muted": true, "hint": "Not enough data yet"}
+	return {"text": UIKit.percent_bp(value) if kind == "bp" else UIKit.count(value), "muted": false, "hint": ""}
 
 
 func _archive_card(archive: Array) -> UIKit.Card:

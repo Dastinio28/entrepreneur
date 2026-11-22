@@ -30,6 +30,9 @@ func _build() -> void:
 	charts.add_child(_chart_card("Monthly operating profit", "operatingProfitCents", UITheme.PROFIT))
 	add_child(charts)
 	add_child(_loans_card(c))
+	var delays: Dictionary = UIViewModel.distress_delays(state)
+	if not delays.is_empty():
+		add_child(_distress_card(c, delays))
 
 
 func _signed_label(cents: int, bold: bool) -> Label:
@@ -78,6 +81,24 @@ func _chart_card(title: String, key: String, color: Color) -> UIKit.Card:
 	chart.animate_reveal = animate_in
 	chart.set_data(UIViewModel.series(state, key), UIViewModel.month_labels(state))
 	card.body.add_child(chart)
+	return card
+
+
+## What happens when the company cannot pay: the delays come straight from the server's rules.
+func _distress_card(c: Dictionary, delays: Dictionary) -> UIKit.Card:
+	var card: UIKit.Card = UIKit.card("If the company cannot pay", "Unpaid payroll or loans start a countdown")
+	var overdue: Variant = c.get("payrollOverdueSinceDay")
+	var elapsed: int = int(state.get("day", 0)) - int(overdue) if overdue != null else -1
+	for key: Variant in delays:
+		var days: int = int(delays[key])
+		var tone: String = ""
+		var value: String = "%d days" % days
+		if elapsed >= 0:
+			value = "%d days (%d left)" % [days, maxi(0, days - elapsed)]
+			tone = "bad" if days - elapsed <= 7 else "warn"
+		card.body.add_child(UIKit.stat_row(UIViewModel.delay_label(str(key)), value, tone))
+	if overdue == null:
+		card.body.add_child(UIKit.label("Payroll is up to date. Keep enough cash for the next pay day.", "Faint", true))
 	return card
 
 
