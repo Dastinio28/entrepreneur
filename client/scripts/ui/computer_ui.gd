@@ -1,400 +1,431 @@
 class_name ComputerUI
 extends Control
-## The desk computer: the company's management interface. Every number shown comes from the
-## server state; every button sends a command to the server and shows its answer.
+## Entrepreneur OS: the desk computer's shell. A top bar (company, season day, cash, connection),
+## an app dock, the active app, and toast notifications. Every number comes from the server view
+## (`ApiClient.state`); every button sends a command and shows the server's answer.
 
 signal closed
 
-const BG: Color = Color("#0F141C")
-const PANEL: Color = Color("#171E2A")
-const TEXT: Color = Color("#E8EDF2")
-const MUTED: Color = Color("#9AA4B2")
-const ACCENT: Color = Color("#4C8DFF")
-const GOOD: Color = Color("#3CCB7F")
-const BAD: Color = Color("#FF6B6B")
-const TABS: Array[String] = ["Company", "Product", "Team", "Market", "Rankings", "News"]
-const SEGMENTS: Array[String] = ["freelancers", "small_business", "medium_business"]
+const DOCK_WIDTH: float = 104.0
+const TOPBAR_HEIGHT: float = 64.0
 
 var api: ApiClient
-var _tab: String = "Company"
-var _header: Label
-var _status: Label
-var _content: VBoxContainer
-var _toast: Label
+var _apps: Array[UIApp] = []
+var _by_id: Dictionary = {}
+var _dock_buttons: Dictionary = {}
+var _badges: Dictionary = {}
+var _current: UIApp
+var _ok_texts: Array[String] = []
+var _seen_offers: Dictionary = {}
+var _seen_state: bool = false
+var _overdue_warned: bool = false
+var _built: bool = false
+
+var _company_label: Label
+var _day_label: Label
+var _day_bar: ProgressBar
+var _cash_caption: Label
+var _cash_value: Label
+var _conn_pill: PanelContainer
+var _conn_label: Label
+var _conn_dot: ColorRect
+var _dock: PanelContainer
+var _title: Label
+var _subtitle: Label
+var _offline_banner: PanelContainer
+var _scroll: ScrollContainer
+var _pages: VBoxContainer
+var _login: LoginPanel
+var _toasts: ToastHost
+var _main: VBoxContainer
 
 
 func setup(client: ApiClient) -> void:
 	api = client
-	api.state_updated.connect(func(_s: Dictionary) -> void: _refresh(false))
-	api.connection_changed.connect(func(_on: bool, msg: String) -> void: _status.text = msg)
+	api.state_updated.connect(_on_state)
+	api.connection_changed.connect(_on_connection)
 	api.command_finished.connect(_on_command)
+	if _built:
+		_login.set_player_name(api.player_name())
+		_update_connection(api.online, "Offline" if not api.online else "Connected")
 
 
 func _ready() -> void:
+	theme = UITheme.load_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg: ColorRect = ColorRect.new()
-	bg.color = BG
+	bg.color = UITheme.BG
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var margin: MarginContainer = MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 28)
-	add_child(margin)
-	var layout: VBoxContainer = VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 14)
-	margin.add_child(layout)
-	var top: HBoxContainer = HBoxContainer.new()
-	layout.add_child(top)
-	_header = _label("ENTREPRENEUR OS", 22, TEXT)
-	_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_header)
-	_header.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_status = _label("Offline", 14, MUTED)
-	_status.autowrap_mode = TextServer.AUTOWRAP_OFF
-	top.add_child(_status)
-	var close_btn: Button = _button("Close  (Esc)", func() -> void: closed.emit())
-	top.add_child(close_btn)
-	var body: HBoxContainer = HBoxContainer.new()
+	var root: VBoxContainer = UIKit.vbox(0)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(root)
+	root.add_child(_build_topbar())
+	var body: HBoxContainer = UIKit.hbox(0)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 18)
-	layout.add_child(body)
-	var nav: VBoxContainer = VBoxContainer.new()
-	nav.custom_minimum_size.x = 170
-	body.add_child(nav)
-	for tab: String in TABS:
-		var b: Button = _button(tab, func() -> void:
-			_tab = tab
-			_refresh(true))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		nav.add_child(b)
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(scroll)
-	_content = VBoxContainer.new()
-	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("separation", 10)
-	scroll.add_child(_content)
-	_toast = _label("", 15, ACCENT)
-	layout.add_child(_toast)
+	root.add_child(body)
+	_build_apps()
+	body.add_child(_build_dock())
+	body.add_child(_build_main())
+	_toasts = ToastHost.new()
+	add_child(_toasts)
+	_built = true
+	if api != null:
+		_login.set_player_name(api.player_name())
+	select_app("dashboard", false)
+	_sync_signed_in()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
-		closed.emit()
+func _build_apps() -> void:
+	_apps = [DashboardApp.new(), CompanyApp.new(), ProductApp.new(), TeamApp.new(), MarketApp.new(),
+		FinanceApp.new(), InvestorsApp.new(), RankingsApp.new(), NewsApp.new()]
+	for app: UIApp in _apps:
+		_by_id[app.app_id] = app
+		app.visible = false
+		app.command_requested.connect(_send_command)
+		app.navigate.connect(func(target: String) -> void: select_app(target))
 
 
+# ------------------------------------------------------------------ layout
+func _build_topbar() -> Control:
+	var bar: PanelContainer = PanelContainer.new()
+	bar.theme_type_variation = "Topbar"
+	bar.custom_minimum_size.y = TOPBAR_HEIGHT
+	var row: HBoxContainer = UIKit.hbox(UITheme.S24)
+	row.add_theme_constant_override("separation", UITheme.S24)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", UITheme.S24)
+	margin.add_theme_constant_override("margin_right", UITheme.S24)
+	margin.add_child(row)
+	bar.add_child(margin)
+	var brand: HBoxContainer = UIKit.hbox(UITheme.S12)
+	brand.add_child(UIKit.icon_chip("briefcase", "info", 34))
+	var brand_text: VBoxContainer = UIKit.vbox(0)
+	brand_text.alignment = BoxContainer.ALIGNMENT_CENTER
+	brand_text.add_child(UIKit.label("ENTREPRENEUR OS", "Wordmark"))
+	_company_label = UIKit.label("No company yet", "Caption")
+	brand_text.add_child(_company_label)
+	brand.add_child(brand_text)
+	row.add_child(brand)
+	row.add_child(UIKit.spacer())
+	row.add_child(_topbar_day())
+	row.add_child(_topbar_cash())
+	row.add_child(_topbar_connection())
+	var close: Button = UIKit.button("Esc", "GhostButton", "x", func() -> void: closed.emit())
+	close.tooltip_text = "Leave the computer"
+	row.add_child(close)
+	for child: Node in row.get_children():
+		if child is Control:
+			(child as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return bar
+
+
+func _topbar_day() -> Control:
+	var box: VBoxContainer = UIKit.vbox(4)
+	box.custom_minimum_size.x = 150
+	box.add_child(UIKit.label("SEASON", "Caption"))
+	_day_label = UIKit.label("Day 0 / 720", "TopbarValue")
+	box.add_child(_day_label)
+	_day_bar = UIKit.bar(0, 720, "", -1.0, 4)
+	box.add_child(_day_bar)
+	return box
+
+
+func _topbar_cash() -> Control:
+	var box: VBoxContainer = UIKit.vbox(0)
+	box.custom_minimum_size.x = 150
+	_cash_caption = UIKit.label("CASH", "Caption")
+	box.add_child(_cash_caption)
+	_cash_value = UIKit.label("-", "TopbarValue")
+	box.add_child(_cash_value)
+	return box
+
+
+func _topbar_connection() -> Control:
+	_conn_pill = UIKit.pill("Offline", "bad")
+	_conn_label = _conn_pill.get_child(0) as Label
+	_conn_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return _conn_pill
+
+
+func _build_dock() -> Control:
+	_dock = PanelContainer.new()
+	_dock.theme_type_variation = "Dock"
+	_dock.custom_minimum_size.x = DOCK_WIDTH
+	var margin: MarginContainer = MarginContainer.new()
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, UITheme.S8)
+	for side: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, UITheme.S12)
+	_dock.add_child(margin)
+	var col: VBoxContainer = UIKit.vbox(UITheme.S4)
+	margin.add_child(col)
+	var group: ButtonGroup = ButtonGroup.new()
+	for i: int in range(_apps.size()):
+		var app: UIApp = _apps[i]
+		var b: Button = Button.new()
+		b.theme_type_variation = "DockButton"
+		b.text = app.app_title
+		b.icon = UIIcons.get_icon(app.app_icon)
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = false
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 68)
+		b.tooltip_text = "%s (%d)" % [app.app_subtitle, i + 1]
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.pressed.connect(func() -> void: select_app(app.app_id))
+		col.add_child(b)
+		_dock_buttons[app.app_id] = b
+		_badges[app.app_id] = _make_badge(b)
+	return _dock
+
+
+func _make_badge(host: Button) -> PanelContainer:
+	var badge: PanelContainer = UIKit.pill("0", "bad")
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	badge.custom_minimum_size.x = 22
+	badge.offset_top = 4
+	badge.offset_right = -12
+	badge.hide()
+	host.add_child(badge)
+	return badge
+
+
+func _build_main() -> Control:
+	_main = UIKit.vbox(0)
+	_main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var margin: MarginContainer = MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 32)
+	margin.add_theme_constant_override("margin_right", 32)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_child(_main)
+	var header: VBoxContainer = UIKit.vbox(2)
+	_title = UIKit.label("Dashboard", "Title")
+	_subtitle = UIKit.label("", "Muted")
+	header.add_child(_title)
+	header.add_child(_subtitle)
+	_main.add_child(header)
+	_offline_banner = PanelContainer.new()
+	_offline_banner.theme_type_variation = "BannerWarn"
+	_offline_banner.add_child(UIKit.label("Connection lost. Showing the last data received; reconnecting...", "Subheading"))
+	_offline_banner.hide()
+	_main.add_child(_offline_banner)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var inner: MarginContainer = MarginContainer.new()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("margin_top", UITheme.S16)
+	inner.add_theme_constant_override("margin_bottom", UITheme.S24)
+	inner.add_theme_constant_override("margin_right", UITheme.S12)
+	_pages = UIKit.vbox(0)
+	_pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for app: UIApp in _apps:
+		_pages.add_child(app)
+	_login = LoginPanel.new()
+	_login.login_requested.connect(func(n: String) -> void: if api != null: api.login(n))
+	_pages.add_child(_login)
+	inner.add_child(_pages)
+	_scroll.add_child(inner)
+	_main.add_child(_scroll)
+	return margin
+
+
+# ------------------------------------------------------------------ navigation
+func current_app_id() -> String:
+	return _current.app_id if _current != null else ""
+
+
+func app_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for app: UIApp in _apps:
+		ids.append(app.app_id)
+	return ids
+
+
+func toast_host() -> ToastHost:
+	return _toasts
+
+
+## Shows an app. `animate` fades the page in (150-250 ms ease-out).
+func select_app(app_id: String, animate: bool = true) -> void:
+	if not _by_id.has(app_id) or not _built:
+		return
+	var app: UIApp = _by_id[app_id]
+	var changed: bool = app != _current
+	if _current != null:
+		_current.visible = false
+	_current = app
+	app.visible = true
+	_title.text = app.app_title
+	_subtitle.text = app.app_subtitle
+	(_dock_buttons[app_id] as Button).button_pressed = true
+	if changed:
+		_scroll.scroll_vertical = 0
+	_render(true)
+	if animate and changed and is_inside_tree():
+		UIKit.fade_in(_pages, UITheme.MOTION_BASE)
+
+
+func _sync_signed_in() -> void:
+	var signed_in: bool = api != null and not api.state.is_empty()
+	_dock.visible = signed_in
+	_login.visible = not signed_in
+	_title.get_parent().visible = signed_in
+	if _current != null:
+		_current.visible = signed_in
+	if not signed_in and api != null:
+		_login.set_status(_last_message, "muted" if api.online else "warn")
+
+
+var _last_message: String = ""
+
+
+func _render(force: bool) -> void:
+	if _current == null or api == null:
+		return
+	_sync_signed_in()
+	if api.state.is_empty():
+		return
+	if not force and _is_editing():
+		return # never rebuild under the player's fingers
+	var keep: int = _scroll.scroll_vertical
+	_current.render(api.state, force)
+	_update_badges(api.state)
+	if not force:
+		_restore_scroll.call_deferred(keep)
+
+
+func _restore_scroll(value: int) -> void:
+	if is_instance_valid(_scroll):
+		_scroll.scroll_vertical = value
+
+
+func _is_editing() -> bool:
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return focus is LineEdit and _scroll.is_ancestor_of(focus)
+
+
+func _update_badges(state: Dictionary) -> void:
+	var offers: int = UIViewModel.pending_offers(state)
+	var badge: PanelContainer = _badges["investors"]
+	badge.visible = offers > 0
+	if offers > 0:
+		(badge.get_child(0) as Label).text = str(offers)
+
+
+# ------------------------------------------------------------------ server events
 func open() -> void:
 	show()
-	_refresh(true)
+	_render(true)
+	UIKit.fade_in(self, UITheme.MOTION_BASE)
 
 
-# ------------------------------------------------------------------ rendering
-func _refresh(force: bool) -> void:
-	if not visible or api == null:
+func _on_state(state: Dictionary) -> void:
+	_update_topbar(state)
+	_notify_changes(state)
+	if visible:
+		_render(false)
+
+
+func _on_connection(online: bool, message: String) -> void:
+	_last_message = message
+	_update_connection(online, message)
+	if visible:
+		_sync_signed_in()
+
+
+func _update_connection(online: bool, message: String) -> void:
+	if _conn_label == null:
 		return
-	var focus: Control = get_viewport().gui_get_focus_owner()
-	if not force and focus is LineEdit or not force and focus is SpinBox or not force and (focus != null and focus.get_parent() is SpinBox):
-		return # do not rebuild under the player's fingers
-	var s: Dictionary = api.state
-	if not s.is_empty():
-		var company: Variant = s.get("company")
-		var title: String = company.get("name") if company is Dictionary else "No company yet"
-		_header.text = "%s   ·   Day %d / %d" % [title, int(s.get("day", 0)), int(s.get("endDay", 720))]
-	for child: Node in _content.get_children():
-		child.queue_free()
-	if api.token == "":
-		_login_view()
+	_last_message = message
+	var tone: String = "good" if online else "bad"
+	_conn_label.text = "Connected" if online else "Offline"
+	_conn_label.add_theme_color_override("font_color", UITheme.tone_color(tone))
+	_conn_pill.theme_type_variation = "PillGood" if online else "PillBad"
+	_conn_pill.tooltip_text = message
+	_conn_pill.mouse_filter = Control.MOUSE_FILTER_PASS
+	_offline_banner.visible = not online and api != null and not api.state.is_empty()
+
+
+func _update_topbar(state: Dictionary) -> void:
+	var day: int = int(state.get("day", 0))
+	var end_day: int = maxi(int(state.get("endDay", 720)), 1)
+	_day_label.text = UIViewModel.day_text(state)
+	_day_bar.max_value = end_day
+	_day_bar.value = clampi(day, 0, end_day)
+	var company: Dictionary = UIViewModel.company(state)
+	if company.is_empty():
+		_company_label.text = "No company yet"
+		_cash_caption.text = "PERSONAL CASH"
+		_cash_value.text = UIKit.money(state.get("me", {}).get("personalCashCents", 0))
+		_cash_value.remove_theme_color_override("font_color")
 		return
-	if s.is_empty():
-		_content.add_child(_label("Waiting for the server…", 16, MUTED))
+	_company_label.text = str(company.get("name", ""))
+	_cash_caption.text = "COMPANY CASH"
+	var cash: int = int(company.get("balance", {}).get("cashCents", 0))
+	_cash_value.text = UIKit.money(cash)
+	_cash_value.add_theme_color_override("font_color", UITheme.LOSS if cash < 0 else UITheme.TEXT)
+
+
+## Toasts for things the player did not trigger: new investor offers, missed payroll.
+func _notify_changes(state: Dictionary) -> void:
+	var company: Dictionary = UIViewModel.company(state)
+	var fresh: Array[String] = []
+	for o: Variant in company.get("offers", []):
+		var id: String = str((o as Dictionary).get("id"))
+		if _seen_state and not _seen_offers.has(id):
+			fresh.append("New investor offer from %s" % (o as Dictionary).get("investorName", "an investor"))
+		_seen_offers[id] = true
+	for message: String in fresh:
+		_toasts.show_toast(message, "info")
+	var overdue: bool = company.get("payrollOverdueSinceDay") != null
+	if overdue and not _overdue_warned and _seen_state:
+		_toasts.show_toast("Payroll could not be paid. Add cash before the company goes bankrupt.", "bad")
+	_overdue_warned = overdue
+	_seen_state = true
+
+
+func _send_command(command: Dictionary, ok_text: String) -> void:
+	if api == null:
 		return
-	match _tab:
-		"Company": _company_view(s)
-		"Product": _product_view(s)
-		"Team": _team_view(s)
-		"Market": _market_view(s)
-		"Rankings": _rankings_view(s)
-		"News": _news_view(s)
-
-
-func _login_view() -> void:
-	_content.add_child(_title("Sign in to the season"))
-	_content.add_child(_label("Your name reserves a seat in the current season. You reconnect to the same company from this PC.", 15, MUTED))
-	var name_edit: LineEdit = LineEdit.new()
-	name_edit.placeholder_text = "Founder name"
-	name_edit.text = api.player_name()
-	name_edit.custom_minimum_size.x = 320
-	_content.add_child(name_edit)
-	_content.add_child(_button("Connect", func() -> void: api.login(name_edit.text)))
-
-
-func _company_view(s: Dictionary) -> void:
-	var company: Variant = s.get("company")
-	var me: Dictionary = s.get("me", {})
-	var tip: String = Onboarding.next_step(company)
-	if tip != "":
-		_content.add_child(_label(tip, 16, ACCENT))
-	if not company is Dictionary:
-		_content.add_child(_title("Found your company"))
-		_content.add_child(_label("Personal cash: %s. The contribution moves into the company as share capital; €250 goes to the incorporation fee." % MoneyFormat.format_cents(int(me.get("personalCashCents", 0))), 15, MUTED))
-		var name_edit: LineEdit = LineEdit.new()
-		name_edit.placeholder_text = "Company name"
-		name_edit.custom_minimum_size.x = 320
-		name_edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_content.add_child(name_edit)
-		var amount: SpinBox = _euros_spin(1_000, 10_000, 8_000)
-		_content.add_child(_row([_label("Contribution (€)", 15, TEXT), amount]))
-		_content.add_child(_button("Create company", func() -> void:
-			api.send_command({"type": "CREATE_COMPANY", "name": name_edit.text, "contributionCents": int(amount.value) * 100})))
-		return
-	var k: Dictionary = company.get("kpis", {})
-	var bal: Dictionary = company.get("balance", {})
-	var month: Dictionary = company.get("monthToDate", {})
-	var total: Dictionary = company.get("sinceFounding", {})
-	_content.add_child(_title("Dashboard"))
-	_content.add_child(_grid([
-		["Cash", _money(bal.get("cashCents", 0))], ["MRR", _money(k.get("mrrCents", 0))],
-		["Customers", str(int(k.get("customers", 0)))], ["Valuation", _money(k.get("valuationCents", 0))],
-		["Monthly burn", _money(company.get("monthlyBurnCents", 0))], ["Runway", "%.1f months" % float(k.get("runwayMonths", 0))],
-		["Market share", MoneyFormat.format_bp_percent(int(k.get("marketShareBp", 0)))], ["Personal cash", _money(me.get("personalCashCents", 0))],
-	]))
-	if company.get("payrollOverdueSinceDay") != null:
-		_content.add_child(_label("Payroll overdue since day %d — the company goes bankrupt after 60 days." % int(company.get("payrollOverdueSinceDay")), 15, BAD))
-	_content.add_child(_title("Income statement"))
-	var rows: Array = [["", "This month", "Since founding"]]
-	for pair: Array in [["Revenue", "revenueCents"], ["Cost of revenue", "costOfRevenueCents"], ["Gross profit", "grossProfitCents"], ["Operating expenses", "operatingExpensesCents"], ["Operating profit", "operatingProfitCents"], ["Net income", "netIncomeCents"]]:
-		rows.append([pair[0], _money(month.get(pair[1], 0)), _money(total.get(pair[1], 0))])
-	_content.add_child(_table(rows))
-	_content.add_child(_title("Balance sheet"))
-	_content.add_child(_grid([
-		["Receivables", _money(bal.get("receivablesCents", 0))], ["Payables", _money(bal.get("payablesCents", 0))],
-		["Accrued payroll", _money(bal.get("accruedPayrollCents", 0))], ["Share capital", _money(bal.get("shareCapitalCents", 0))],
-	]))
-	_content.add_child(_title("Investors — you own %s" % MoneyFormat.format_bp_percent(int(company.get("founderStakeBp", 10000)))))
-	for offer: Dictionary in company.get("offers", []):
-		var oid: String = str(offer.get("id"))
-		_content.add_child(_row([_label("%s offers %s for %s (pre-money %s), until day %d" % [offer.get("investorName"), _money(offer.get("amountCents", 0)), MoneyFormat.format_bp_percent(int(offer.get("stakeBp", 0))), _money(offer.get("preMoneyCents", 0)), int(offer.get("expiresDay", 0))], 15, TEXT),
-			_button("Accept", func() -> void: api.send_command({"type": "ACCEPT_OFFER", "offerId": oid})),
-			_button("Decline", func() -> void: api.send_command({"type": "DECLINE_OFFER", "offerId": oid}))]))
-	for loan: Dictionary in company.get("loans", []):
-		_content.add_child(_label("Bank loan: %s outstanding of %s, %d / %d instalments paid, 8%% a year" % [_money(loan.get("outstandingCents", 0)), _money(loan.get("principalCents", 0)), int(loan.get("monthsPaid", 0)), int(loan.get("termMonths", 24))], 15, TEXT))
-	var loan_spin: SpinBox = _euros_spin(1_000, 100_000, 5_000)
-	_content.add_child(_row([_label("Bank loan (up to 6 months of MRR, 24 months at 8%)", 15, TEXT), loan_spin,
-		_button("Borrow", func() -> void: api.send_command({"type": "REQUEST_LOAN", "amountCents": int(loan_spin.value) * 100}))]))
-	for inv: Dictionary in company.get("investors", []):
-		var aid: String = str(inv.get("id"))
-		var amount_spin: SpinBox = _euros_spin(int(inv.get("amountMinCents", 0)) / 100, int(inv.get("amountMaxCents", 0)) / 100, int(inv.get("amountMinCents", 0)) / 100)
-		_content.add_child(_row([_label("%s (%s – %s)" % [inv.get("name"), _money(inv.get("amountMinCents", 0)), _money(inv.get("amountMaxCents", 0))], 15, TEXT), amount_spin,
-			_button("Pitch", func() -> void: api.send_command({"type": "REQUEST_FINANCING", "archetypeId": aid, "amountCents": int(amount_spin.value) * 100}))]))
-
-
-func _product_view(s: Dictionary) -> void:
-	var company: Variant = s.get("company")
-	if not company is Dictionary:
-		_content.add_child(_label("Create a company first (Company tab).", 16, MUTED))
-		return
-	var products: Array = company.get("products", [])
-	for p: Dictionary in products:
-		_content.add_child(_title("%s — %s" % [p.get("name"), str(p.get("status")).replace("_", " ")]))
-		var segs: Array = p.get("segments", [])
-		var customers: Dictionary = p.get("customers", {})
-		var awareness: Dictionary = p.get("awarenessBp", {})
-		var lines: Array = [["Segment", "Customers", "Awareness"]]
-		for seg: String in segs:
-			lines.append([seg.replace("_", " "), str(int(customers.get(seg, 0))), MoneyFormat.format_bp_percent(int(awareness.get(seg, 0)))])
-		_content.add_child(_label("Quality %d / 1000 · price %s per month" % [int(p.get("quality", 0)), _money(p.get("priceCents", 0))], 16, TEXT))
-		_content.add_child(_table(lines))
-		var pid: String = str(p.get("id"))
-		var price: SpinBox = _euros_spin(1, 2_000, int(p.get("priceCents", 0)) / 100)
-		_content.add_child(_row([_label("Price (€ / month)", 15, TEXT), price, _button("Set price", func() -> void:
-			api.send_command({"type": "SET_PRODUCT_PRICE", "productId": pid, "priceCents": int(price.value) * 100}))]))
-		var budget: SpinBox = _euros_spin(0, 5_000, int(p.get("marketingDailyCents", 0)) / 100)
-		_content.add_child(_row([_label("Marketing (€ / day)", 15, TEXT), budget, _button("Set budget", func() -> void:
-			api.send_command({"type": "SET_MARKETING_BUDGET", "productId": pid, "dailyBudgetCents": int(budget.value) * 100}))]))
-		if p.get("status") == "in_development":
-			var launch: Button = _button("Launch product", func() -> void: api.send_command({"type": "LAUNCH_PRODUCT", "productId": pid}))
-			launch.disabled = int(p.get("quality", 0)) < 150
-			_content.add_child(_row([launch, _label("Needs quality 150. Development is done by you and your developers every day.", 14, MUTED)]))
-	if products.size() > 0:
-		_content.add_child(_title("Outsourced development"))
-		var outsourced: SpinBox = _euros_spin(0, 20_000, int(company.get("outsourcedMonthlyCents", 0)) / 100)
-		_content.add_child(_row([_label("Agency budget (€ / month)", 15, TEXT), outsourced, _button("Set budget", func() -> void:
-			api.send_command({"type": "SET_OUTSOURCED_DEV_BUDGET", "monthlyBudgetCents": int(outsourced.value) * 100}))]))
-		_content.add_child(_label("Paid daily from company cash: €30 per development point up to €3,000 a month, €45 above. Skipped on days the company cannot pay.", 14, MUTED))
-	if products.size() < 3:
-		_content.add_child(_title("New SaaS product"))
-		var name_edit: LineEdit = LineEdit.new()
-		name_edit.placeholder_text = "Product name"
-		name_edit.custom_minimum_size.x = 320
-		name_edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_content.add_child(name_edit)
-		var checks: Array[CheckBox] = []
-		var row: HBoxContainer = HBoxContainer.new()
-		for seg: String in SEGMENTS:
-			var c: CheckBox = CheckBox.new()
-			c.text = seg.replace("_", " ")
-			c.button_pressed = seg == "freelancers"
-			checks.append(c)
-			row.add_child(c)
-		_content.add_child(row)
-		var price_new: SpinBox = _euros_spin(1, 2_000, 19)
-		_content.add_child(_row([_label("Price (€ / month)", 15, TEXT), price_new]))
-		_content.add_child(_button("Create product", func() -> void:
-			var chosen: Array[String] = []
-			for i: int in range(SEGMENTS.size()):
-				if checks[i].button_pressed:
-					chosen.append(SEGMENTS[i])
-			api.send_command({"type": "CREATE_PRODUCT", "name": name_edit.text, "segments": chosen, "priceCents": int(price_new.value) * 100})))
-
-
-func _team_view(s: Dictionary) -> void:
-	var company: Variant = s.get("company")
-	if not company is Dictionary:
-		_content.add_child(_label("Create a company first (Company tab).", 16, MUTED))
-		return
-	_content.add_child(_title("Your team"))
-	var employees: Array = company.get("employees", [])
-	if employees.is_empty():
-		_content.add_child(_label("Just you. Hiring costs one month of salary as a recruitment fee; payroll adds 30% employer costs. Pay above the market raises motivation; a pay cut hurts it at once.", 15, MUTED))
-	for e: Dictionary in employees:
-		var eid: String = str(e.get("id"))
-		_content.add_child(_row([_label("%s · %s · skill %d · motivation %d · %s / month" % [e.get("name"), str(e.get("role")).replace("_", " "), int(e.get("skill")), int(e.get("motivation")), _money(e.get("salaryCents", 0))], 15, TEXT),
-			_button("Fire", func() -> void: api.send_command({"type": "FIRE_EMPLOYEE", "employeeId": eid}))]))
-		var salary: SpinBox = _euros_spin(1_000, 15_000, int(e.get("salaryCents", 0)) / 100)
-		_content.add_child(_row([_label("Monthly salary (€)", 14, MUTED), salary, _button("Set salary", func() -> void:
-			api.send_command({"type": "SET_EMPLOYEE_SALARY", "employeeId": eid, "salaryCents": int(salary.value) * 100}))]))
-	_content.add_child(_title("Candidates (shared with every company)"))
-	for c: Dictionary in s.get("candidates", []):
-		var cid: String = str(c.get("id"))
-		_content.add_child(_row([_label("%s · %s · skill %d · %d yrs · asks %s" % [c.get("name"), str(c.get("role")).replace("_", " "), int(c.get("skill")), int(c.get("experienceYears")), _money(c.get("askingSalaryCents", 0))], 15, TEXT),
-			_button("Hire", func() -> void: api.send_command({"type": "HIRE_CANDIDATE", "candidateId": cid}))]))
-
-
-func _market_view(s: Dictionary) -> void:
-	for seg: Dictionary in s.get("market", []):
-		_content.add_child(_title("%s — %d potential customers" % [seg.get("name"), int(seg.get("potentialCustomers", 0))]))
-		_content.add_child(_label("Reference price %s · quality expected %d · sales team: %s" % [_money(seg.get("referencePriceCents", 0)), int(seg.get("qualityExpectation", 0)), seg.get("salesRequirement")], 14, MUTED))
-		var rows: Array = [["Product", "Company", "Price", "Customers"]]
-		for p: Dictionary in seg.get("products", []):
-			rows.append([p.get("name"), p.get("company"), _money(p.get("priceCents", 0)), str(int(p.get("customers", 0)))])
-		_content.add_child(_table(rows))
-
-
-func _rankings_view(s: Dictionary) -> void:
-	var r: Dictionary = s.get("rankings", {})
-	_content.add_child(_title("Season ranking"))
-	var rows: Array = [["#", "Company", "Founder", "Score", "MRR", "Valuation", "Share"]]
-	for row: Dictionary in r.get("overall", []):
-		var tag: String = " (you)" if row.get("isMe") else (" · AI" if row.get("kind") == "ai" else "")
-		var status: String = " · bankrupt" if row.get("status") == "bankrupt" else ""
-		rows.append([str(int(row.get("rank"))), str(row.get("companyName")) + tag + status, row.get("founder"), str(int(row.get("score"))), _money(row.get("mrrCents", 0)), _money(row.get("valuationCents", 0)), MoneyFormat.format_bp_percent(int(row.get("marketShareBp", 0)))])
-	_content.add_child(_table(rows))
-	var secondary: Dictionary = r.get("secondary", {})
-	for key: String in secondary.keys():
-		var list: Array = secondary[key]
-		if not list.is_empty():
-			_content.add_child(_label("%s: %s" % [key.replace("_", " ").capitalize(), list[0].get("companyName")], 15, TEXT))
-	var archive: Array = s.get("archive", [])
-	if not archive.is_empty():
-		_content.add_child(_title("Past seasons"))
-		for a: Dictionary in archive:
-			var ranks: Array = a.get("rankings", [])
-			if not ranks.is_empty():
-				_content.add_child(_label("%s — winner: %s" % [a.get("seasonId"), ranks[0].get("companyName")], 15, MUTED))
-
-
-func _news_view(s: Dictionary) -> void:
-	_content.add_child(_title("Market events"))
-	var events: Array = s.get("events", [])
-	if events.is_empty():
-		_content.add_child(_label("No active event.", 15, MUTED))
-	for e: Dictionary in events:
-		_content.add_child(_label("%s — %s (until day %d)" % [e.get("name"), e.get("description"), int(e.get("endDay"))], 15, TEXT))
-	_content.add_child(_title("News"))
-	for n: Dictionary in s.get("news", []):
-		_content.add_child(_label("Day %d · %s" % [int(n.get("day")), n.get("text")], 15, TEXT))
+	_ok_texts.append(ok_text)
+	api.send_command(command)
 
 
 func _on_command(result: Dictionary) -> void:
-	if result.get("ok", false):
-		_toast.add_theme_color_override("font_color", GOOD)
-		_toast.text = "Done."
+	var ok_text: String = _ok_texts.pop_front() if not _ok_texts.is_empty() else "Done"
+	if bool(result.get("ok", false)):
+		_toasts.show_toast(ok_text, "good")
 	else:
-		_toast.add_theme_color_override("font_color", BAD)
-		_toast.text = str(result.get("message", "Refused"))
-	_refresh(true)
+		_toasts.show_toast(str(result.get("message", "The server refused the command.")), "bad")
+	_render(true)
 
 
-# ------------------------------------------------------------------ widgets
-func _money(v: Variant) -> String:
-	return MoneyFormat.format_cents(int(v))
+# ------------------------------------------------------------------ input
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		_handled()
+		closed.emit()
+	elif event is InputEventKey and event.pressed and not event.echo and not _is_editing():
+		var index: int = (event as InputEventKey).keycode - KEY_1
+		if index >= 0 and index < _apps.size() and _dock.visible:
+			_handled()
+			select_app(_apps[index].app_id)
 
 
-func _label(text: String, size_px: int, color: Color) -> Label:
-	var l: Label = Label.new()
-	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", size_px)
-	l.add_theme_color_override("font_color", color)
-	return l
-
-
-func _title(text: String) -> Label:
-	var l: Label = _label(text, 19, ACCENT)
-	return l
-
-
-func _button(text: String, action: Callable) -> Button:
-	var b: Button = Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 15)
-	b.pressed.connect(action)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.custom_minimum_size = Vector2(120, 34)
-	return b
-
-
-func _euros_spin(min_value: int, max_value: int, value: int) -> SpinBox:
-	var sp: SpinBox = SpinBox.new()
-	sp.min_value = min_value
-	sp.max_value = max_value
-	sp.value = value
-	sp.custom_minimum_size.x = 140
-	return sp
-
-
-func _row(children: Array) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	for c: Control in children:
-		if c is Label:
-			c.custom_minimum_size.x = maxf(c.custom_minimum_size.x, 300.0)
-		row.add_child(c)
-	return row
-
-
-func _grid(pairs: Array) -> GridContainer:
-	var g: GridContainer = GridContainer.new()
-	g.columns = 4
-	g.add_theme_constant_override("h_separation", 28)
-	for pair: Array in pairs:
-		for cell: Label in [_label(str(pair[0]), 14, MUTED), _label(str(pair[1]), 18, TEXT)]:
-			cell.autowrap_mode = TextServer.AUTOWRAP_OFF
-			g.add_child(cell)
-	return g
-
-
-func _table(rows: Array) -> GridContainer:
-	var g: GridContainer = GridContainer.new()
-	g.columns = (rows[0] as Array).size()
-	g.add_theme_constant_override("h_separation", 26)
-	for i: int in range(rows.size()):
-		for cell: Variant in rows[i]:
-			var cell_label: Label = _label(str(cell), 14 if i == 0 else 15, MUTED if i == 0 else TEXT)
-			cell_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-			g.add_child(cell_label)
-	return g
+func _handled() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
