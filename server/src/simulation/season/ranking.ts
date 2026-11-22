@@ -6,7 +6,7 @@
 import { ACCOUNTS } from '../../../../shared/constants/accounts.ts';
 import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
 import { balanceOf } from '../finance/ledger.ts';
-import { cashOf, customersOf, monthlyBurnOf, mrrOf, productsOf } from './engine.ts';
+import { cashOf, customersOf, monthlyBurnOf, mrrOf, productsOf } from './queries.ts';
 import type { Company, SeasonState } from './state.ts';
 
 export interface CompanyKpis {
