@@ -26,6 +26,7 @@ func _ready() -> void:
 	settings.apply()
 	player = Player.new()
 	player.mouse_sensitivity = settings.mouse_sensitivity
+	player.appearance = settings.appearance
 	player.position = SPAWN_POSITION
 	var spawn_override: PackedStringArray = OS.get_environment("ENTREPRENEUR_SPAWN").split(",", false) # "x,z" for screenshots
 	if spawn_override.size() == 2:
@@ -50,6 +51,7 @@ func _ready() -> void:
 	layer.add_child(settings_menu)
 	settings_menu.setup(settings)
 	settings_menu.resumed.connect(_close_settings)
+	settings_menu.appearance_changed.connect(player.apply_appearance)
 	api.state_updated.connect(_on_state)
 	api.connection_changed.connect(_on_connection)
 	if OS.get_environment("ENTREPRENEUR_NAME") != "":
@@ -136,6 +138,7 @@ func _open_computer(instant: bool = false) -> void:
 		return
 	_session_busy = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_ui_sound("open")
 	_interaction.clear_focus()
 	_prompt.hide_prompt()
 	if instant:
@@ -150,9 +153,17 @@ func _close_computer() -> void:
 	if _session_busy:
 		return
 	_session_busy = true
+	_ui_sound("close")
 	computer_ui.hide()
 	await player.stand_up(_builder.seat_position, _builder.seat_yaw_deg)
 	_session_busy = false
+
+
+## Plays an interface sound through the AudioManager autoload when it is running.
+func _ui_sound(sound_name: String) -> void:
+	var manager: Node = get_node_or_null("/root/AudioManager")
+	if manager != null:
+		manager.play_ui(sound_name)
 
 
 func _on_connection(online: bool, _message: String) -> void:

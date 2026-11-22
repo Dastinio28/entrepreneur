@@ -32,7 +32,10 @@ const STAND_DISTANCE: float = 0.95
 var input_enabled: bool = true
 ## Radians per pixel of mouse motion; set from GameSettings.
 var mouse_sensitivity: float = GameSettings.DEFAULT_SENSITIVITY
+## Founder look (a key of CharacterRig.VARIANTS); set before the player enters the tree.
+var appearance: String = GameSettings.DEFAULT_APPEARANCE
 var rig: CharacterRig
+var footsteps: FootstepEmitter
 var camera: Camera3D
 var is_seated: bool = false
 var _yaw: float = 0.0
@@ -49,6 +52,7 @@ var _tween: Tween
 
 
 func _ready() -> void:
+	add_to_group("player")
 	_shape = CollisionShape3D.new()
 	var capsule: CapsuleShape3D = CapsuleShape3D.new()
 	capsule.radius = 0.3
@@ -56,8 +60,11 @@ func _ready() -> void:
 	_shape.shape = capsule
 	_shape.position.y = 0.75
 	add_child(_shape)
-	rig = CharacterRig.new()
+	rig = CharacterRig.new(appearance)
 	add_child(rig)
+	footsteps = FootstepEmitter.new()
+	footsteps.name = "Footsteps"
+	add_child(footsteps)
 	rig.rotation.y = PI # the model's front is +Z; start facing the desk (-Z)
 	# The pivot follows the founder with smoothing, so it is detached from the body transform.
 	_pivot = Node3D.new()
@@ -168,6 +175,15 @@ func _physics_process(delta: float) -> void:
 	if flat.length() > 0.2:
 		rig.rotation.y = lerp_angle(rig.rotation.y, facing_yaw(flat), minf(1.0, TURN_RATE * delta))
 	rig.set_speed(flat.length())
+	footsteps.update(delta, flat.length(), is_on_floor(), global_position)
+
+
+## Changes the founder's look live (settings menu). Returns false for an unknown variant.
+func apply_appearance(variant: String) -> bool:
+	if not CharacterRig.VARIANTS.has(variant):
+		return false
+	appearance = variant
+	return rig.set_variant(variant) if rig != null else true
 
 
 func _process(delta: float) -> void:
