@@ -39,7 +39,7 @@ var _home_slot: int = 0
 func _ready() -> void:
 	layout = LayoutView.load_default()
 	_builder = WorldBuilder.new(self)
-	_builder.build()
+	_builder.build_city()
 	city = CityLink.new(layout)
 	city.attach(self, _builder, WorldQuality.settings(""))
 	settings = GameSettings.load_from()
@@ -429,13 +429,15 @@ func _move_home(slot: int) -> void:
 	_home_slot = slot
 	home = city.home(slot)
 	_place_home()
-	if not player.is_seated:
+	if not player.is_seated and OS.get_environment("ENTREPRENEUR_SPAWN") == "": # a screenshot spawn wins
 		player.teleport(home.get("spawn", player.global_position))
 
 
 func _on_presence(players: Array, _clock: Dictionary) -> void:
 	avatars.my_id = api.participant_id if api.participant_id != "" else SocialViewModel.my_id(api.state)
 	avatars.apply_players(players, Time.get_ticks_msec())
+	if OS.get_environment("ENTREPRENEUR_PRESENCE_LOG") == "1": # developer check of the shared world
+		print("PRESENCE ", players.map(func(p: Variant) -> String: return "%s(%s,%s)" % [p.get("name", "?"), p.get("kind", "?"), p.get("district", "?")]))
 
 
 func _on_state(state: Dictionary) -> void:
