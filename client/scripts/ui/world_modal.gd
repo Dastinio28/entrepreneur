@@ -12,6 +12,7 @@ var _icon_holder: HBoxContainer
 var _title: Label
 var _subtitle: Label
 var _scroll: ScrollContainer
+var _dim: ColorRect
 
 
 func _init(max_size: Vector2 = Vector2(1080, 760)) -> void:
@@ -19,10 +20,8 @@ func _init(max_size: Vector2 = Vector2(1080, 760)) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	var dim: ColorRect = ColorRect.new()
-	dim.color = Color(0.03, 0.04, 0.06, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	_dim = UIKit.blur_backdrop(Color(0.03, 0.04, 0.06, 0.55))
+	add_child(_dim)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -70,7 +69,7 @@ func set_header(icon_name: String, title: String, subtitle: String, tone: String
 		_icon_holder.remove_child(child)
 		child.queue_free()
 	if icon_name != "":
-		_icon_holder.add_child(UIKit.icon_chip(icon_name, tone, 44))
+		_icon_holder.add_child(UIKit.icon_chip(icon_name, tone, 48))
 	_title.text = title
 	_subtitle.text = subtitle
 
@@ -92,7 +91,9 @@ func open_modal() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_inside_tree():
-		UIKit.fade_in(card, UITheme.MOTION_BASE)
+		UIKit.pop_in(card, UITheme.MOTION_BASE)
+		_dim.modulate.a = 0.0
+		create_tween().tween_property(_dim, "modulate:a", 1.0, UITheme.MOTION_BASE)
 
 
 func close_modal() -> void:

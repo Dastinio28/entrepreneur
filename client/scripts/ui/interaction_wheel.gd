@@ -10,6 +10,11 @@ signal closed
 const RADIUS: float = 250.0
 const RING_SIZE: Vector2 = Vector2(760, 640)
 const BUTTON_SIZE: Vector2 = Vector2(176, 44)
+const ICONS: Dictionary = {
+	"talk": "message", "compliment": "heart", "insult": "flame", "accept_friend": "check", "friend_request": "user-plus",
+	"accept_peace": "shield", "make_peace": "shield", "declare_rivalry": "flame", "partnership": "briefcase", "loan": "coins",
+	"poach": "user-plus", "smear": "news", "price_war": "trending-down", "block": "ban", "mute": "volume-off",
+}
 const OK_TEXT: Dictionary = {"talk": "You talked", "compliment": "Compliment given", "insult": "Insult thrown"}
 
 var api: ApiClient
@@ -29,9 +34,7 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	var dim: ColorRect = ColorRect.new()
-	dim.color = Color(0.03, 0.04, 0.06, 0.35)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim: ColorRect = UIKit.blur_backdrop(Color(0.03, 0.04, 0.06, 0.40))
 	dim.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed:
 			close_wheel())
@@ -118,7 +121,7 @@ func _build_buttons() -> void:
 	for i: int in range(actions.size()):
 		var a: Dictionary = actions[i]
 		var angle: float = -PI / 2.0 + TAU * i / actions.size()
-		var b: Button = UIKit.button(str(a["label"]), "", "")
+		var b: Button = UIKit.button(str(a["label"]), "", str(ICONS.get(str(a["id"]), "")))
 		b.custom_minimum_size = BUTTON_SIZE
 		b.size = BUTTON_SIZE
 		b.position = RING_SIZE * 0.5 + Vector2(cos(angle) * RADIUS * 1.18, sin(angle) * RADIUS) - BUTTON_SIZE * 0.5

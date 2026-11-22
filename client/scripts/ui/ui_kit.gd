@@ -156,8 +156,9 @@ static func icon_chip(icon_name: String, tone: String = "info", size_px: int = 3
 	return chip
 
 
-## KPI tile: icon, caption, big value, and a one-line context (delta, rank, hint).
-static func kpi_card(title: String, value: String, icon_name: String, sub: String = "", sub_tone: String = "muted", value_tone: String = "") -> Card:
+## KPI tile: icon badge, caption, big value, optional sparkline, and a one-line context (delta with
+## an arrow icon, rank, hint). `spark` takes the monthly history; `delta_tone` "good"/"bad" adds the arrow.
+static func kpi_card(title: String, value: String, icon_name: String, sub: String = "", sub_tone: String = "muted", value_tone: String = "", spark: Array = [], delta_tone: String = "") -> Card:
 	var c: Card = card()
 	c.body.add_theme_constant_override("separation", UITheme.S8)
 	var top: HBoxContainer = hbox(UITheme.S12)
@@ -173,9 +174,20 @@ static func kpi_card(title: String, value: String, icon_name: String, sub: Strin
 	if value_tone != "":
 		v.add_theme_color_override("font_color", UITheme.tone_color(value_tone))
 	c.body.add_child(v)
+	if spark.size() >= 2:
+		var line: Sparkline = Sparkline.new(UITheme.tone_color(value_tone if value_tone != "" else "info"))
+		line.set_values(spark)
+		c.body.add_child(line)
 	var s: Label = tone_label(sub if sub != "" else " ", sub_tone, "Muted")
 	s.clip_text = true
-	c.body.add_child(s)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if delta_tone == "good" or delta_tone == "bad":
+		var row: HBoxContainer = hbox(UITheme.S4)
+		row.add_child(UIIcons.rect("trending-up" if delta_tone == "good" else "trending-down", 16, UITheme.tone_color(delta_tone)))
+		row.add_child(s)
+		c.body.add_child(row)
+	else:
+		c.body.add_child(s)
 	return c
 
 
@@ -384,3 +396,43 @@ static func fade_in(node: Control, duration: float = UITheme.MOTION_BASE, lift: 
 		var home: Vector2 = node.position
 		node.position = home + Vector2(0, lift)
 		tween.tween_property(node, "position", home, duration)
+
+
+## Dimmed, blurred backdrop for modals: blurs whatever is behind it (screen texture, low mip) and
+## tints it. Falls back to a plain dim colour where the renderer has no screen texture (headless).
+static func blur_backdrop(tint: Color = Color(0.03, 0.04, 0.06, 0.55)) -> ColorRect:
+	var rect: ColorRect = ColorRect.new()
+	rect.color = tint
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if DisplayServer.get_name() != "headless":
+		var shader: Shader = Shader.new()
+		shader.code = BLUR_SHADER
+		var mat: ShaderMaterial = ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("tint", tint)
+		rect.material = mat
+	return rect
+
+
+const BLUR_SHADER: String = """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float lod : hint_range(0.0, 6.0) = 2.6;
+uniform vec4 tint : source_color = vec4(0.03, 0.04, 0.06, 0.55);
+void fragment() {
+	vec3 c = textureLod(screen_tex, SCREEN_UV, lod).rgb;
+	COLOR = vec4(mix(c, tint.rgb, tint.a), 1.0);
+}
+"""
+
+
+## Pops a panel in: fade plus a small scale-up from its centre.
+static func pop_in(node: Control, duration: float = UITheme.MOTION_BASE) -> void:
+	if not node.is_inside_tree():
+		return
+	node.pivot_offset = node.get_combined_minimum_size() * 0.5
+	node.modulate.a = 0.0
+	node.scale = Vector2(0.94, 0.94)
+	var tween: Tween = node.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(node, "scale", Vector2.ONE, duration)
+	tween.tween_property(node, "modulate:a", 1.0, duration * 0.8).set_trans(Tween.TRANS_CUBIC)

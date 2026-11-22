@@ -28,6 +28,9 @@ var ui_volume: float = DEFAULT_UI
 ## Founder look: one of CharacterRig.VARIANTS.
 var appearance: String = DEFAULT_APPEARANCE
 var fullscreen: bool = false
+## Welcome page: one of WelcomeMode.ALL, and the last "Join a friend" address.
+var play_mode: String = WelcomeMode.LOCAL
+var join_address: String = ""
 
 
 static func load_from(path: String = PATH) -> GameSettings:
@@ -41,6 +44,8 @@ static func load_from(path: String = PATH) -> GameSettings:
 		s.ui_volume = float(cfg.get_value("audio", "ui_volume", DEFAULT_UI))
 		s.appearance = str(cfg.get_value("player", "appearance", DEFAULT_APPEARANCE))
 		s.fullscreen = bool(cfg.get_value("display", "fullscreen", false))
+		s.play_mode = str(cfg.get_value("play", "mode", WelcomeMode.LOCAL))
+		s.join_address = str(cfg.get_value("play", "join_address", ""))
 	s.clamp_values()
 	return s
 
@@ -53,6 +58,7 @@ func clamp_values() -> void:
 	ui_volume = clampf(ui_volume, 0.0, 1.0)
 	if not CharacterRig.VARIANTS.has(appearance):
 		appearance = DEFAULT_APPEARANCE
+	play_mode = WelcomeMode.normalize(play_mode)
 
 
 func save_to(path: String = PATH) -> Error:
@@ -65,6 +71,8 @@ func save_to(path: String = PATH) -> Error:
 	cfg.set_value("audio", "ui_volume", ui_volume)
 	cfg.set_value("player", "appearance", appearance)
 	cfg.set_value("display", "fullscreen", fullscreen)
+	cfg.set_value("play", "mode", play_mode)
+	cfg.set_value("play", "join_address", join_address)
 	return cfg.save(path)
 
 
