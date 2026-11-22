@@ -26,6 +26,13 @@ signal notification_received(notification: Dictionary)
 signal auth_changed(signed_in: bool, display_name: String, error: String)
 ## Answer of `refresh_server_info()`: whether the server answered and allows the local name login.
 signal server_info_updated(reachable: bool, legacy_login: bool)
+## Shared world (round 4): every founder's position (PresenceProtocol.parse_player entries) and the clock.
+signal presence_updated(players: Array, clock: Dictionary)
+## The server refused or clamped our position (too fast, out of bounds, taxi ride): snap there.
+signal presence_corrected(x: float, z: float, reason: String)
+## A chat line (PresenceProtocol.parse_chat), local or private.
+signal chat_received(message: Dictionary)
+signal emote_received(from_id: String, emote_id: String)
 
 const DEFAULT_PROFILE_PATH: String = "user://profile.cfg"
 const DEFAULT_SESSION_PATH: String = "user://session.cfg"
@@ -55,6 +62,11 @@ var server_tick: int = 0
 var game_date: Dictionary = {}
 ## Round-trip time of the last ping in milliseconds (0 until measured).
 var latency_ms: int = 0
+## Smooth game clock (day, hour, night) driven by the server's `clock` (round 4).
+var clock: GameClock = GameClock.new()
+## Our participant id and home slot, from `welcome.you` ("" / -1 until known).
+var participant_id: String = ""
+var home_slot: int = -1
 
 var _socket: WebSocketPeer
 var _player_name: String = ""
@@ -94,6 +106,9 @@ func _load_profile() -> void:
 	if cfg.load(profile_path) == OK:
 		_player_name = str(cfg.get_value("player", "name", ""))
 		_secret = str(cfg.get_value("player", "secret", ""))
+		var saved_url: String = NetProtocol.base_url_from_address(str(cfg.get_value("server", "address", "")))
+		if saved_url != "":
+			base_url = saved_url
 	if _secret == "":
 		var crypto: Crypto = Crypto.new()
 		_secret = crypto.generate_random_bytes(18).hex_encode()
@@ -123,6 +138,7 @@ func _login_legacy(player_name_value: String) -> void:
 	account_mode = false
 	_player_name = player_name_value.strip_edges()
 	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(profile_path) # keeps the saved server address
 	cfg.set_value("player", "name", _player_name)
 	cfg.set_value("player", "secret", _secret)
 	cfg.save(profile_path)
@@ -140,6 +156,71 @@ func send_command(command: Dictionary) -> void:
 	var command_id: String = NetProtocol.new_command_id()
 	_pending[command_id] = command
 	_send_command_frame(command_id, command)
+
+
+# ------------------------------------------------------------------ shared world (round 4)
+## Our position for the other players (~10 Hz, see PresenceSender). False when not connected.
+func send_presence(x: float, z: float, yaw_deg: float, anim: String, at: String = "") -> bool:
+	return _send_live("presence", PresenceProtocol.presence_payload(x, z, yaw_deg, anim, at))
+
+
+## Taxi ride from the stand we stand at to `stand_id`; the server answers with a correction.
+func travel(stand_id: String) -> bool:
+	return _send_live("travel", {"standId": stand_id})
+
+
+## Proximity chat, or a private message when `to` is a participant id.
+func chat(text: String, to: String = "") -> bool:
+	if PresenceProtocol.chat_problem(text) != "":
+		return false
+	return _send_live("chat", PresenceProtocol.chat_payload(text, to))
+
+
+func emote(emote_id: String) -> bool:
+	if not PresenceProtocol.emote_valid(emote_id):
+		return false
+	return _send_live("emote", {"id": emote_id})
+
+
+func block(target_participant_id: String, on: bool) -> bool:
+	return _send_live("block", {"participantId": target_participant_id, "on": on})
+
+
+func mute(target_participant_id: String, on: bool) -> bool:
+	return _send_live("mute", {"participantId": target_participant_id, "on": on})
+
+
+func _send_live(type: String, payload: Dictionary) -> bool:
+	if not online or _socket == null or _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return false
+	_send(type, payload)
+	return true
+
+
+## The "Server address" of the sign-in panel ("127.0.0.1:7420"); saved in the profile.
+func server_address() -> String:
+	return NetProtocol.address_from_base_url(base_url)
+
+
+## Points the client at another server (a friend hosting a game). Returns false for an address
+## that cannot be used. The address is kept in `user://profile.cfg` for the next launch.
+func set_server_address(address: String) -> bool:
+	var url: String = NetProtocol.base_url_from_address(address)
+	if url == "":
+		return false
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(profile_path)
+	cfg.set_value("server", "address", NetProtocol.address_from_base_url(url))
+	cfg.save(profile_path)
+	if url != base_url:
+		base_url = url
+		_close_socket()
+		online = false
+	return true
+
+
+static func _now_ms() -> int:
+	return int(Time.get_unix_time_from_system() * 1000.0)
 
 
 # ------------------------------------------------------------------ accounts (HTTP)
@@ -264,7 +345,7 @@ func _sign_in() -> void:
 			_stopped = true
 			_set_online(false, str(data.get("message", "Login refused")))
 		else:
-			_schedule_reconnect("Server unreachable at %s — start it with Lancer ENTREPRENEUR.bat" % base_url)
+			_schedule_reconnect("Server unreachable at %s — check the server address, or start the local server" % server_address())
 	)
 	req.request(base_url + "/login", PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST,
 		JSON.stringify({"name": _player_name, "secret": _secret}))
@@ -345,6 +426,10 @@ func _on_frame(frame: Dictionary) -> void:
 	match str(frame["type"]):
 		"welcome":
 			_backoff = NetProtocol.BACKOFF_MIN
+			var you: Variant = payload.get("you")
+			if you is Dictionary:
+				participant_id = str(you.get("participantId", ""))
+				home_slot = int(you.get("homeSlot", -1)) if you.get("homeSlot") != null else -1
 			if account_mode and not _auth_announced:
 				_auth_announced = true
 				auth_changed.emit(true, account_name, "")
@@ -357,9 +442,10 @@ func _on_frame(frame: Dictionary) -> void:
 			var date: Variant = payload.get("gameDate")
 			if date is Dictionary:
 				game_date = date
+			clock.apply(payload.get("clock"), _now_ms(), int(payload.get("serverTimeMs", 0)))
 			var view: Variant = payload.get("view")
 			if view is Dictionary:
-				state = view
+				state = view if str(frame["type"]) == "season_snapshot" else NetProtocol.merge_view(state, view, payload.get("partial"))
 				# A snapshot (first connection, reconnect, resync) only records what the player already
 				# had; a later update announces whatever the push did not already deliver.
 				if str(frame["type"]) == "season_snapshot":
@@ -376,6 +462,19 @@ func _on_frame(frame: Dictionary) -> void:
 			var command_id: String = str(payload.get("commandId", ""))
 			if _pending.erase(command_id):
 				command_finished.emit(NetProtocol.result_from(payload))
+		"presence_update":
+			clock.apply(payload.get("clock"), _now_ms(), int(payload.get("serverTimeMs", 0)))
+			var clock_data: Variant = payload.get("clock")
+			presence_updated.emit(PresenceProtocol.parse_players(payload), clock_data if clock_data is Dictionary else {})
+		"presence_correction":
+			var fix: Dictionary = PresenceProtocol.parse_correction(payload)
+			presence_corrected.emit(float(fix["x"]), float(fix["z"]), str(fix["reason"]))
+		"chat_message":
+			chat_received.emit(PresenceProtocol.parse_chat(payload))
+		"emote":
+			var emote_id: String = str(payload.get("id", ""))
+			if PresenceProtocol.emote_valid(emote_id):
+				emote_received.emit(str(payload.get("from", "")), emote_id)
 		"pong":
 			latency_ms = maxi(0, int(Time.get_unix_time_from_system() * 1000.0) - int(payload.get("clientTime", 0)))
 		"season_status":

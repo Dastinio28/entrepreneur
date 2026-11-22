@@ -10,6 +10,13 @@ const WALK_SPEED: float = 3.2
 const RUN_SPEED: float = 6.0
 const CROSSFADE: float = 0.22
 const LOOPED: Array[String] = ["idle", "walk", "sprint", "sit"]
+## One-shot gesture clips (Kenney Mini Characters) played for the emotes of the shared world.
+const EMOTE_CLIPS: Dictionary = {
+	"wave": "interact-right", "thumbs_up": "emote-yes", "laugh": "emote-yes",
+	"clap": "interact-left", "shrug": "emote-no", "angry": "emote-no",
+}
+## The lying pose in bed: the fall clip held on its last frame.
+const SLEEP_CLIP: String = "die"
 
 ## Kenney variants shipped in assets/models/characters, with the founder-picker names.
 const VARIANTS: Dictionary = {
@@ -112,6 +119,32 @@ func is_sitting() -> bool:
 	return _playback != null and _playback.get_current_node() == "sit"
 
 
+## Plays an emote gesture once, then returns to walking/idle. False for an unknown emote or while
+## seated or lying (the bubble over the head still shows it).
+func play_emote(emote_id: String) -> bool:
+	if not EMOTE_CLIPS.has(emote_id) or _playback == null:
+		return false
+	if _playback.get_current_node() != &"locomotion":
+		return false
+	_playback.travel(StringName(state_for_clip(str(EMOTE_CLIPS[emote_id]))))
+	return true
+
+
+## Lies down (bed): the fall clip held on its last frame.
+func lie_down() -> void:
+	if _playback != null:
+		_playback.travel("sleep")
+
+
+func is_lying() -> bool:
+	return _playback != null and _playback.get_current_node() == "sleep"
+
+
+## State-machine node name of a gesture clip ("emote-yes" -> "emote_yes").
+static func state_for_clip(clip: String) -> String:
+	return clip.replace("-", "_")
+
+
 ## Blend-space positions for a speed in m/s: idle at 0, walk at WALK_SPEED, sprint at RUN_SPEED.
 static func blend_position(speed: float) -> float:
 	return clampf(speed, 0.0, RUN_SPEED)
@@ -137,6 +170,24 @@ static func _build_graph() -> AnimationNodeStateMachine:
 	graph.add_transition("Start", "locomotion", _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO))
 	graph.add_transition("locomotion", "sit", _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED))
 	graph.add_transition("sit", "locomotion", _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED))
+	var gestures: Array[String] = []
+	for clip: Variant in EMOTE_CLIPS.values():
+		if not gestures.has(str(clip)):
+			gestures.append(str(clip))
+	for clip: String in gestures:
+		var gesture: AnimationNodeAnimation = AnimationNodeAnimation.new()
+		gesture.animation = StringName(clip)
+		var state_name: String = state_for_clip(clip)
+		graph.add_node(state_name, gesture)
+		graph.add_transition("locomotion", state_name, _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED))
+		var back: AnimationNodeStateMachineTransition = _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO)
+		back.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
+		graph.add_transition(state_name, "locomotion", back)
+	var lying: AnimationNodeAnimation = AnimationNodeAnimation.new()
+	lying.animation = StringName(SLEEP_CLIP)
+	graph.add_node("sleep", lying)
+	graph.add_transition("locomotion", "sleep", _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED))
+	graph.add_transition("sleep", "locomotion", _transition(AnimationNodeStateMachineTransition.ADVANCE_MODE_ENABLED))
 	return graph
 
 

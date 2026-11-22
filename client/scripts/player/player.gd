@@ -38,6 +38,8 @@ var rig: CharacterRig
 var footsteps: FootstepEmitter
 var camera: Camera3D
 var is_seated: bool = false
+## True while the founder lies in bed (sleep flow); `is_seated` is also true then (no walking).
+var is_lying: bool = false
 var _yaw: float = 0.0
 var _pitch: float = -0.35
 var _yaw_view: float = 0.0
@@ -282,3 +284,75 @@ func _release_camera() -> void:
 func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+
+
+# ---------------------------------------------------------------------------------------
+# Shared world (round 4): presence, corrections, emotes, sleeping in bed
+# ---------------------------------------------------------------------------------------
+
+## Facing in degrees for the `presence` message (0 = model front towards +z).
+func facing_yaw_deg() -> float:
+	return rad_to_deg(rig.rotation.y) if rig != null else 0.0
+
+
+func ground_speed() -> float:
+	return Vector2(velocity.x, velocity.z).length()
+
+
+## Moves the founder at once (server correction, taxi ride), keeping the floor height.
+func teleport(target: Vector3) -> void:
+	velocity = Vector3.ZERO
+	global_position = Vector3(target.x, global_position.y if is_inside_tree() else target.y, target.z)
+	if _pivot != null:
+		_pivot.global_position = global_position + Vector3(0.0, CAMERA_FOCUS_HEIGHT, 0.0)
+
+
+func play_emote(emote_id: String) -> bool:
+	return rig.play_emote(emote_id) if rig != null and not is_seated else false
+
+
+## Lies down in bed with a calm camera above it. Awaitable.
+func lie_down(bed_pos: Vector3, yaw_deg: float, duration: float = SIT_DURATION) -> void:
+	is_seated = true
+	is_lying = true
+	input_enabled = false
+	_shape.disabled = true
+	velocity = Vector3.ZERO
+	rig.set_speed(0.0)
+	rig.lie_down()
+	_hold_camera()
+	_kill_tween()
+	var view: Transform3D = sleep_camera(bed_pos, yaw_deg)
+	var from: Transform3D = camera.global_transform
+	var rig_from: float = rig.rotation.y
+	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(self, "global_position", bed_pos, duration)
+	_tween.tween_method(func(t: float) -> void: rig.rotation.y = lerp_angle(rig_from, deg_to_rad(yaw_deg), t), 0.0, 1.0, duration)
+	_tween.tween_method(func(t: float) -> void: camera.global_transform = from.interpolate_with(view, t), 0.0, 1.0, duration * 1.6)
+	await _tween.finished
+
+
+## Gets out of bed next to it and gives control back. Awaitable.
+func get_up(bed_pos: Vector3, yaw_deg: float, duration: float = SIT_DURATION) -> void:
+	rig.stand()
+	var side: Vector3 = Vector3(1.0, 0.0, 0.0).rotated(Vector3.UP, deg_to_rad(yaw_deg)) * 1.1
+	var exit_pos: Vector3 = Vector3(bed_pos.x + side.x, 0.05, bed_pos.z + side.z)
+	_kill_tween()
+	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(self, "global_position", exit_pos, duration)
+	var from: Transform3D = camera.global_transform
+	_tween.tween_method(func(t: float) -> void: camera.global_transform = from.interpolate_with(_mount.global_transform, t), 0.0, 1.0, duration)
+	await _tween.finished
+	_release_camera()
+	_shape.disabled = false
+	is_lying = false
+	is_seated = false
+	input_enabled = true
+	stood_up.emit()
+
+
+## Camera for the sleep time-lapse: high above the foot of the bed, looking down at the pillow.
+static func sleep_camera(bed_pos: Vector3, yaw_deg: float) -> Transform3D:
+	var along: Vector3 = Vector3(0.0, 0.0, 1.0).rotated(Vector3.UP, deg_to_rad(yaw_deg))
+	var eye: Vector3 = bed_pos + Vector3(0.0, 2.3, 0.0) + along * 1.9 + along.cross(Vector3.UP) * 0.6
+	return Transform3D(Basis(), eye).looking_at(bed_pos + Vector3(0.0, 0.4, 0.0), Vector3.UP)
