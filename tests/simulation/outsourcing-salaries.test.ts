@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '../../shared/constants/accounts.ts';
 import { runAiAgents } from '../../server/src/ai/agent.ts';
 import { balanceOf, trialBalance } from '../../server/src/simulation/finance/ledger.ts';
-import { applyCommand, cashOf, companyById, createSeason, outsourcedDaily, stepDay } from '../../server/src/simulation/season/engine.ts';
+import { applyCommand, cashOf, companyById, createSeason, motivationTarget, outsourcedDaily, salaryBand, stepDay } from '../../server/src/simulation/season/engine.ts';
 import { deserializeSeason, serializeSeason } from '../../server/src/persistence/season-store.ts';
 import type { SeasonState } from '../../server/src/simulation/season/state.ts';
 
@@ -71,5 +71,40 @@ describe('outsourced development', () => {
       }
     }
     expect(used).toBe(true);
+  });
+});
+
+describe('salary changes', () => {
+  function withEmployee(): { s: SeasonState; employeeId: string } {
+    const { s } = founded();
+    const candidate = s.candidates[0]!;
+    expect(applyCommand(s, 'h1', { type: 'HIRE_CANDIDATE', candidateId: candidate.id }).ok).toBe(true);
+    return { s, employeeId: companyById(s, s.companies[0]!.id)!.employees[0]!.id };
+  }
+
+  it('rejects out-of-band salaries and foreign employees', () => {
+    const { s, employeeId } = withEmployee();
+    const e = s.companies[0]!.employees[0]!;
+    const band = salaryBand(e.role);
+    expect(applyCommand(s, 'h1', { type: 'SET_EMPLOYEE_SALARY', employeeId, salaryCents: band.min - 1 })).toMatchObject({ code: 'SALARY_RANGE' });
+    expect(applyCommand(s, 'h1', { type: 'SET_EMPLOYEE_SALARY', employeeId, salaryCents: band.max + 1 })).toMatchObject({ code: 'SALARY_RANGE' });
+    expect(applyCommand(s, 'h1', { type: 'SET_EMPLOYEE_SALARY', employeeId: 'nobody', salaryCents: band.reference })).toMatchObject({ code: 'UNKNOWN_EMPLOYEE' });
+  });
+
+  it('a raise lifts motivation over time, a cut hits it at once, payroll follows the new salary', () => {
+    const { s, employeeId } = withEmployee();
+    const e = s.companies[0]!.employees[0]!;
+    const band = salaryBand(e.role);
+    const before = e.motivation;
+    expect(applyCommand(s, 'h1', { type: 'SET_EMPLOYEE_SALARY', employeeId, salaryCents: Math.floor(band.reference * 1.3) }).ok).toBe(true);
+    expect(motivationTarget(e)).toBeGreaterThan(80);
+    for (let i = 0; i < 20; i++) stepDay(s);
+    expect(e.motivation).toBeGreaterThan(Math.min(before, 75));
+    const m = e.motivation;
+    expect(applyCommand(s, 'h1', { type: 'SET_EMPLOYEE_SALARY', employeeId, salaryCents: band.min }).ok).toBe(true);
+    expect(e.motivation).toBe(m - 10);
+    expect(motivationTarget(e)).toBeLessThan(70);
+    expect(e.salaryCents).toBe(band.min);
+    expect(trialBalance(s.ledger, s.companies[0]!.id).isBalanced).toBe(true);
   });
 });

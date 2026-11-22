@@ -813,3 +813,8 @@ pool (16), valuation v1 = net assets + ARR × multiple (19, simplified), events 
 Simplifications decided by default (night of 22/11): one engine step per game day; recruitment fee
 = one month of asking salary paid in cash; severance = one month of salary; income tax, loans and
 equity rounds not simulated yet.
+
+
+## Implementation note — salary changes (decided by default, night of 22/11)
+
+`SET_EMPLOYEE_SALARY` accepts a monthly salary between 80% of the role's market minimum and 150% of its market maximum. The v1 engine's motivation target is 70 at the market reference salary (midpoint of the role band), plus or minus 4 points per 10% above or below it, clamped to 30–95; motivation moves one point a day toward it. A pay cut lowers motivation by 10 immediately. Payroll accrues the new salary from the day of the change (section 16).

@@ -254,11 +254,14 @@ func _team_view(s: Dictionary) -> void:
 	_content.add_child(_title("Your team"))
 	var employees: Array = company.get("employees", [])
 	if employees.is_empty():
-		_content.add_child(_label("Just you. Hiring costs one month of salary as a recruitment fee; payroll adds 30% employer costs.", 15, MUTED))
+		_content.add_child(_label("Just you. Hiring costs one month of salary as a recruitment fee; payroll adds 30% employer costs. Pay above the market raises motivation; a pay cut hurts it at once.", 15, MUTED))
 	for e: Dictionary in employees:
 		var eid: String = str(e.get("id"))
 		_content.add_child(_row([_label("%s · %s · skill %d · motivation %d · %s / month" % [e.get("name"), str(e.get("role")).replace("_", " "), int(e.get("skill")), int(e.get("motivation")), _money(e.get("salaryCents", 0))], 15, TEXT),
 			_button("Fire", func() -> void: api.send_command({"type": "FIRE_EMPLOYEE", "employeeId": eid}))]))
+		var salary: SpinBox = _euros_spin(1_000, 15_000, int(e.get("salaryCents", 0)) / 100)
+		_content.add_child(_row([_label("Monthly salary (€)", 14, MUTED), salary, _button("Set salary", func() -> void:
+			api.send_command({"type": "SET_EMPLOYEE_SALARY", "employeeId": eid, "salaryCents": int(salary.value) * 100}))]))
 	_content.add_child(_title("Candidates (shared with every company)"))
 	for c: Dictionary in s.get("candidates", []):
 		var cid: String = str(c.get("id"))

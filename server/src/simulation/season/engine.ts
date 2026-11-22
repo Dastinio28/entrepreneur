@@ -234,7 +234,8 @@ export type Command =
   | { type: 'ACCEPT_OFFER'; offerId: string }
   | { type: 'DECLINE_OFFER'; offerId: string }
   | { type: 'REQUEST_LOAN'; amountCents: number }
-  | { type: 'SET_OUTSOURCED_DEV_BUDGET'; monthlyBudgetCents: number };
+  | { type: 'SET_OUTSOURCED_DEV_BUDGET'; monthlyBudgetCents: number }
+  | { type: 'SET_EMPLOYEE_SALARY'; employeeId: string; salaryCents: number };
 
 export type CommandResult = { ok: true; id?: string } | { ok: false; code: string; message: string };
 
@@ -286,6 +287,9 @@ export function parseCommand(raw: unknown): Command | CommandResult {
     case 'SET_OUTSOURCED_DEV_BUDGET':
       if (!isInt(c.monthlyBudgetCents)) return fail('INVALID', 'monthlyBudgetCents required');
       return { type: 'SET_OUTSOURCED_DEV_BUDGET', monthlyBudgetCents: c.monthlyBudgetCents };
+    case 'SET_EMPLOYEE_SALARY':
+      if (typeof c.employeeId !== 'string' || !isInt(c.salaryCents)) return fail('INVALID', 'employeeId and salaryCents required');
+      return { type: 'SET_EMPLOYEE_SALARY', employeeId: c.employeeId, salaryCents: c.salaryCents };
     case 'ACCEPT_OFFER':
     case 'DECLINE_OFFER':
       if (typeof c.offerId !== 'string') return fail('INVALID', 'offerId required');
@@ -411,6 +415,15 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
       const max = catalog().product.outsourcedDevelopment.maxMonthlyBudgetCents;
       if (cmd.monthlyBudgetCents < 0 || cmd.monthlyBudgetCents > max) return fail('BUDGET_RANGE', `Outsourcing budget must be between €0 and €${max / 100} per month`);
       company.outsourcedMonthlyCents = cmd.monthlyBudgetCents;
+      return { ok: true };
+    }
+    case 'SET_EMPLOYEE_SALARY': {
+      const e = company.employees.find((x) => x.id === cmd.employeeId);
+      if (e === undefined) return fail('UNKNOWN_EMPLOYEE', 'Not your employee');
+      const band = salaryBand(e.role);
+      if (cmd.salaryCents < band.min || cmd.salaryCents > band.max) return fail('SALARY_RANGE', `Salary must be between €${band.min / 100} and €${band.max / 100} per month`);
+      if (cmd.salaryCents < e.salaryCents) e.motivation = Math.max(0, e.motivation - SALARY_CUT_MOTIVATION_HIT);
+      e.salaryCents = cmd.salaryCents;
       return { ok: true };
     }
     case 'HIRE_CANDIDATE': {
@@ -769,11 +782,26 @@ function checkBankruptcy(state: SeasonState, company: Company): void {
   state.news.push({ day: state.day, text: `${company.name} went bankrupt.` });
 }
 
+const SALARY_CUT_MOTIVATION_HIT = 10;
+
+/** Allowed monthly salary for a role: 80% of the market minimum to 150% of the market maximum. */
+export function salaryBand(role: RoleId): { min: number; max: number; reference: number } {
+  const r = catalog().roles.find((x) => x.id === role)!;
+  return { min: Math.floor((r.salaryMonthlyMinCents * 8) / 10), max: Math.floor((r.salaryMonthlyMaxCents * 3) / 2), reference: Math.floor((r.salaryMonthlyMinCents + r.salaryMonthlyMaxCents) / 2) };
+}
+
+/** Motivation target: 70 at the market reference salary, ±4 points per 10% above or below, clamped 30–95. */
+export function motivationTarget(e: Employee): number {
+  const payBp = Math.floor((e.salaryCents * 10000) / salaryBand(e.role).reference);
+  return Math.max(30, Math.min(95, 70 + Math.trunc((payBp - 10000) / 250)));
+}
+
 function motivationDrift(company: Company): void {
   for (const e of company.employees) {
     if (company.payrollOverdueSinceDay !== null) continue;
-    if (e.motivation < 70) e.motivation += 1;
-    else if (e.motivation > 70) e.motivation -= 1;
+    const target = motivationTarget(e);
+    if (e.motivation < target) e.motivation += 1;
+    else if (e.motivation > target) e.motivation -= 1;
   }
 }
 

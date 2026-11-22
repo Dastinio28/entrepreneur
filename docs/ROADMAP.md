@@ -174,7 +174,7 @@ Decided by default (night of 22/11), all reversible:
 - Financing (equity offers, dilution, bank loans), outsourced development (`SET_OUTSOURCED_DEV_BUDGET`,
   tiered €30/€45 per point, paid daily in cash, skipped when unaffordable), multiplayer load test and the
   Windows export are done (2026-11-22).
-- Not simulated yet (commands refused as unknown, no fake UI): salary changes.
+- Salary changes (`SET_EMPLOYEE_SALARY`, band 80% of market min to 150% of market max; motivation target 70 ±4 per 10% vs the market reference; a cut costs 10 motivation at once) are done (2026-11-22).
 
 Next steps: animations and settings menu (Phase 1), balancing pass with `npm run sim`, SQLite
 persistence, security tests.
