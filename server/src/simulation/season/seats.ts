@@ -4,7 +4,8 @@
  * claim any unclaimed seat. When the window closes, every seat nobody claimed turns into an AI
  * stand-in: it takes the AI identity seeded at season creation and plays from that day on. Until then
  * stand-ins wait idle, so a stand-in never acts before a human could have taken its seat and no AI is
- * ever removed afterwards. A human arriving after the window finds no free seat (SEASON_FULL).
+ * ever removed afterwards. A human arriving after the window finds no free seat (SEASON_FULL), except
+ * when nobody has joined at all: then seats stay open until the first human claims one.
  */
 import type { SeasonState } from './state.ts';
 import { SEAT_REGISTRATION_DAYS } from './rules.ts';
@@ -30,6 +31,10 @@ export function registrationDays(state: SeasonState): number {
  */
 export function fillOpenSeats(state: SeasonState, isClaimed: (participantId: string) => boolean): string[] {
   if (state.day < registrationDays(state)) return [];
+  // Nobody has joined yet (typically a local single-player server started before the game): keep the
+  // seats open so the first human is never locked out; the other seats fill as soon as one is claimed.
+  const humanSeats = state.participants.filter((p) => p.kind === 'human');
+  if (humanSeats.length > 0 && !humanSeats.some((p) => isClaimed(p.id))) return [];
   const converted: string[] = [];
   for (const p of state.participants) {
     if (p.kind !== 'human' || p.standIn === undefined || p.companyId !== null || isClaimed(p.id)) continue;

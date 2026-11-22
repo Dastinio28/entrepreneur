@@ -1,4 +1,4 @@
-Status: Phases 1–5 done, Phase 6 round 2 merged — 2026-11-22 — living document
+Status: Phases 1–5 done, Phase 6 round 3 merged — 2026-11-22 — living document
 
 # ENTREPRENEUR — Roadmap
 
@@ -13,10 +13,10 @@ never a pile of untested code. A phase is done only when its "Done when" list is
 | 0 — Foundation | Environment, stack decision, docs, structure, economic data models, toolchain | **Done** (2026-11-21) |
 | 1 — 3D prototype | Character, camera, home office, street block, interaction, desk computer shell | **Done** (round 1, 2026-11-22): Kenney CC0 office + street, animated founder, lighting, settings menu, 87 FPS measured on the reference iGPU |
 | 2 — Economic prototype | Season simulation core, company → product → customers → revenue/expenses, dashboard | **v1 done** (2026-11-22): day-step engine, ledger postings, dashboard in the computer; financing and outsourcing done |
-| 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **Done** (round 1, 2026-11-22): WebSocket protocol v1 (`/v1/ws`, push updates, idempotent commands, resync, limits) + SQLite persistence (snapshots, command log, rotating backups, recovery); HTTP `/state` + `/command` kept as deprecated fallback; email/password auth still pending |
+| 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **Done** (round 1, 2026-11-22): WebSocket protocol v1 (`/v1/ws`, push updates, idempotent commands, resync, limits) + SQLite persistence (snapshots, command log, rotating backups, recovery); HTTP `/state` + `/command` kept as deprecated fallback; email/password accounts (argon2id, hashed session tokens) added in round 3 |
 | 4 — AI competitors | Five AI profiles playing through the same command pipeline | **v1 done** (2026-11-22): rule-based, deterministic, constraint-tested |
 | 5 — Seasonal competition | Season lifecycle, registration, human/AI fill, rankings, archive, history | **v1 done** (2026-11-22): 8 seats, rankings + 5 secondary, archive, automatic new season |
-| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | In progress: Entrepreneur OS, onboarding, SQLite (round 1); balancing, hiring offers, notifications, season end + history, audio, founder looks (round 2). Pending: email/password auth, riskier AI cash management, by-ear audio pass |
+| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | In progress: Entrepreneur OS, onboarding, SQLite (round 1); balancing, hiring offers, notifications, season end + history, audio, founder looks (round 2). Round 3: AI stand-ins (always 8 companies), riskier AI + cash shocks, email/password accounts, normalised audio. Pending: by-ear audio pass, password reset (needs a mail service) |
 | 7 — Release candidate | Test hardening, load and security tests, performance, Windows build, deployment | Planned |
 
 Phases 1 (client only) and 2 (server only) touch disjoint code and can be developed in parallel.
@@ -198,3 +198,24 @@ Three tracks in worktrees, merged on `main`; `npm run check`: 253 server + 179 c
 
 Known gaps: AI never hits a cash crunch (runway floor), scripted top player ≈ €40k MRR (target p95
 ≥ €150k), competent bot ranks 7.4/8 on average, unfilled human seats leave fewer than 8 companies.
+
+## Round 3 — 2026-11-22 (fixes every open round-2 problem)
+
+`npm run check`: 310 server + 213 client tests green; `npm run net:smoke` passed.
+- **Seats**: unclaimed human seats become AI stand-ins when the 14-day registration window closes
+  (seats stay open until a first human joins, so a local player is never locked out) → always 8
+  companies; view `seats`; clear "season full" message.
+- **AI risk**: growth hacker / aggressive competitor run 1–1.5 months of runway; four cash-shock
+  events; distress reflex. AI seasons with a cash crunch 71–76 %, AI bankruptcies 0 / 1,600.
+- **Bots** (200 seeds): competent month-24 MRR median €34.7k, average rank 4.05 / 8; top p95 €159.7k;
+  AI spread ×2.3; Gini of market share ≈ 0.21.
+- **Financial management** score continuous (no ties), `n/a` before 3 closed months.
+- **Rules** exposed: incorporation fee, minimum capital, loans, outsourcing tiers, seats; the UI no
+  longer hard-codes them.
+- **Accounts**: email + password (argon2id), 256-bit tokens stored hashed, 30-day sliding expiry,
+  lockout and rate limits, Sign in / Create account / Play offline, Sign out in the top bar.
+- **Audio**: loudness-normalised with ffmpeg (UI −20, steps −24, ambience −30 LUFS, true peak ≤ −1
+  dBTP), footsteps locked to the animation phase, positional pedestrian footsteps.
+
+Remaining: listening test by ear; password reset and email verification (needs a mail service);
+1 % low FPS ≈ 40 on the iGPU (average 67–75).

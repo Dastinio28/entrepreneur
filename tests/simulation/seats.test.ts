@@ -33,6 +33,15 @@ describe('seats and AI stand-ins', () => {
     expect(s.participants.filter((p) => p.kind === 'human')).toHaveLength(2);
   });
 
+  it('keeps every seat open after the window until a first human joins, then fills the others', () => {
+    const s = createSeason({ seasonId: 's', seed: 'seats-late', humans: [{ id: 'seat1', name: 'a' }, { id: 'seat2', name: 'b' }, { id: 'seat3', name: 'c' }] });
+    s.day = 40;
+    expect(fillOpenSeats(s, () => false)).toEqual([]);
+    expect(seatStatus(s, () => false).open).toBe(3);
+    expect(fillOpenSeats(s, (id) => id === 'seat2')).toEqual(['seat1', 'seat3']);
+    expect(seatStatus(s, (id) => id === 'seat2')).toMatchObject({ total: 8, humans: 1, ai: 7, open: 0 });
+  });
+
   it('turns unclaimed seats into AI stand-ins that found a company, and keeps claimed seats human', () => {
     const s = createSeason({ seasonId: 's', seed: 'seats-3', humans: [{ id: 'seat1', name: 'Ada' }, { id: 'seat2', name: 'b' }, { id: 'seat3', name: 'c' }], lengthDays: 120 });
     const claimed = (id: string) => id === 'seat1';

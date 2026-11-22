@@ -1012,6 +1012,8 @@ A season always has **exactly 8 companies** (`capacity`). Human seats are reserv
 - **Accounts.** `Participant.accountId?` is set by the auth layer; the season archive stores it per human row and the view
   matches a player's season history on it when present, on the name they played under otherwise.
 
+**Nobody joined yet.** If the window closes while no human seat is claimed (typically a local single-player server started before the game), every seat stays open; the first human to log in claims one and the remaining unclaimed seats turn into AI stand-ins at the next day step (`seats.ts`, test "keeps every seat open after the window until a first human joins"). This prevents a player from being locked out of their own local season.
+
 ## Implementation status (2026-11-22)
 
 Implemented in `server/src/simulation/season/` (modules behind the `engine.ts` facade: `season-setup`, `commands*`,
