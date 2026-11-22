@@ -88,6 +88,20 @@ describe('seats and AI stand-ins', () => {
     expect(runtime.season.companies).toHaveLength(8);
   });
 
+  it('season history matches on the account id when the participant has one, on the name otherwise', () => {
+    const s = createSeason({ seasonId: 's', seed: 'history', humans: [{ id: 'seat1', name: 'Ada' }] });
+    const archive = [
+      { seasonId: 'season_1', name: 'Season 1', endedDay: 720, competitors: 8, rankings: [{ kind: 'human', accountId: 'acc-1', participantName: 'Old name', rank: 2, score: 700, companyName: 'A' }] },
+      { seasonId: 'season_2', name: 'Season 2', endedDay: 720, competitors: 8, rankings: [{ kind: 'human', participantName: 'Ada', rank: 5, score: 400, companyName: 'B' }] },
+    ];
+    const history = (accountId?: string) => {
+      if (accountId !== undefined) s.participants[0]!.accountId = accountId;
+      return (buildView(s, 'seat1', () => undefined, archive) as { seasonHistory: { seasonId: string }[] }).seasonHistory.map((h) => h.seasonId);
+    };
+    expect(history()).toEqual(['season_2']); // legacy: by name
+    expect(history('acc-1')).toEqual(['season_2', 'season_1']); // newest first: season 1 by account id, season 2 (no account on the row) by name
+  });
+
   it('view.rules carries the limits the handlers enforce', () => {
     const s = createSeason({ seasonId: 's', seed: 'rules', humans: [{ id: 'seat1', name: 'a' }] });
     const view = buildView(s, 'seat1', () => undefined, []) as { rules: Record<string, any> };

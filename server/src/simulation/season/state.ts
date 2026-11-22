@@ -171,6 +171,8 @@ export interface Participant {
   aiCompanyName: string | null;
   companyId: string | null;
   connected: boolean;
+  /** Account that owns this seat when the player signed in with an account (set by the auth layer); season history matches on it. */
+  accountId?: string;
   /** Human seats only: the AI identity the seat takes if nobody claims it before the window closes. */
   standIn?: StandInIdentity;
   /** True once an unclaimed human seat was converted into an AI stand-in. */

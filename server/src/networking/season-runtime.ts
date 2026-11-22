@@ -153,7 +153,10 @@ export class SeasonRuntime {
       name: seasonLabel(finished.seasonId),
       endedDay: finished.day,
       competitors: rankings.overall.length,
-      rankings: rankings.overall.map((r) => ({ ...r, participantName: names.get(r.participantId) ?? r.participantName })),
+      rankings: rankings.overall.map((r) => {
+        const accountId = finished.participants.find((p) => p.id === r.participantId)?.accountId;
+        return { ...r, participantName: names.get(r.participantId) ?? r.participantName, ...(accountId === undefined ? {} : { accountId }) };
+      }),
       secondary: rankings.secondary,
     };
     this.global.archiveSeason(archived, this.now());

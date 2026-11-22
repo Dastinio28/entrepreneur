@@ -18,6 +18,8 @@ import type { SeasonState } from '../simulation/season/state.ts';
 
 interface ArchivedRow {
   readonly kind?: string;
+  /** Account of the human who played this row (absent for AI and for seasons played with the legacy name login). */
+  readonly accountId?: string;
   readonly participantName?: string;
   readonly companyName?: string;
   readonly rank?: number;
@@ -40,12 +42,15 @@ export function seasonLabel(seasonId: string): string {
   return m ? `Season ${m[1]}` : seasonId;
 }
 
-/** This player's finished seasons from the archive, newest first (matched by the name they played under). */
-function seasonHistoryOf(archive: readonly unknown[], myName: string): unknown[] {
+/**
+ * This player's finished seasons from the archive, newest first. Signed-in players match on their
+ * account id; the legacy name login matches on the name they played under.
+ */
+function seasonHistoryOf(archive: readonly unknown[], myName: string, myAccountId: string | undefined): unknown[] {
   const out: unknown[] = [];
   for (const raw of archive as ArchivedSeasonLike[]) {
     const rows = raw.rankings ?? [];
-    const mine = rows.find((r) => r.kind === 'human' && r.participantName?.toLowerCase() === myName.toLowerCase());
+    const mine = rows.find((r) => r.kind === 'human' && (myAccountId !== undefined && r.accountId !== undefined ? r.accountId === myAccountId : r.participantName?.toLowerCase() === myName.toLowerCase()));
     if (mine === undefined || raw.seasonId === undefined) continue;
     out.push({
       seasonId: raw.seasonId,
@@ -178,7 +183,7 @@ export function buildView(
     ...(state.status === 'ended'
       ? { seasonResult: { finalRankings: overall, myRank: myRow?.rank ?? null, competitors: rankings.overall.length, endedDay: state.day } }
       : {}),
-    seasonHistory: seasonHistoryOf(archive, myName),
+    seasonHistory: seasonHistoryOf(archive, myName, me.accountId),
     archive,
   };
 }
