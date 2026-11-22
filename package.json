@@ -20,7 +20,8 @@
     "server": "node server/src/main.ts",
     "build:windows": "node tools/godot.mjs --headless --path client --export-release \"Windows Desktop\" ../build/windows/ENTREPRENEUR.exe",
     "net:smoke": "node tools/net-smoke.mjs",
-    "package:windows": "node tools/package-windows.mjs"
+    "package:windows": "node tools/package-windows.mjs",
+    "e2e:welcome": "node tools/godot.mjs --headless --path client --script res://tests/welcome_e2e.gd"
   },
   "dependencies": {
     "ws": "^8.23.0",

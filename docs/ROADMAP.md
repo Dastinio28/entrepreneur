@@ -229,3 +229,10 @@ Remaining: listening test by ear; password reset and email verification (needs a
 - **City:** six districts (Tech Campus, Downtown, Business District, Park & Sports, Residential, Industrial & Data), homes with bed, places, taxi stands (data/world/city_layout.json).
 - Checks: 329 server + 268 client tests; real run with two clients on a local server (each sees the other and five AI founders in presence).
 - Open: dedicated price-war parry message; frame-rate measurement of the city on the iGPU; online hosting (owner decision).
+
+## Round 5 — 2026-11-22 (first launch, packaging, visual pass)
+- **Welcome page** at launch: create account (strength meter), sign in, play offline as guest; "Where to play": On this PC / Host for friends (LAN address shown) / Join a friend.
+- **No more .bat:** the zip ships `server/` (portable `node.exe` + server sources, data, runtime dependencies). The `LocalServer` autoload starts it hidden, saves go to `%APPDATA%\Godot\app_userdata\ENTREPRENEUR\server-data`, and the server exits by itself when the game closes (`ENTREPRENEUR_PARENT_PID`). Build: `npm run build:windows && npm run package:windows -- <zip>`.
+- **Visual pass:** HUD health rings (energy, physical, mental), clock with day arc, modals with blurred backdrop and animations, toasts with icons, dashboard KPI tiles with sparklines and deltas, cost donut, founder health and relationships cards.
+- Checks: 329 server + 282 client tests; `npm run e2e:welcome` (server auto-start → account creation → world signed in → server stops); packaged zip launched: bundled server started by the game and stopped with it.
+- Open: playing over the internet needs port forwarding or a hosted server (owner decision).

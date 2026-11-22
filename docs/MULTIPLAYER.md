@@ -368,3 +368,10 @@ Social and economic actions use the existing `command` message (see ECONOMY_RULE
 ## 14. Hourly updates and clock
 
 Every game hour the server sends a light `tick_update` `{tick, gameDate, serverTimeMs, clock, light: true, founder, social}` without `view`; the last hour of a day sends the full one with `view`. `clock` is `{msPerDay, msPerTick, day, hour, minute, isNight, startedAtMs}`; the client interpolates `gameHours = (serverNow - startedAtMs) / msPerTick` to drive day and night. `season_snapshot.season` also carries `startedAtMs` and `msPerTick`. The `view` gains `founder` (energy, physical, mental, activity, placeId, productivityBp, isNight, ...), `social` (reputation, relations, partnerships, founderLoans, hostile, blocked, muted, feed) and `world` (places and gated commands). Human seats run location-gated commands only at their place when `worldGates` is on (`ENTREPRENEUR_WORLD_GATES`, default on for `npm run server`).
+
+## 15. Playing with friends from the Windows zip (round 5)
+The player only runs `ENTREPRENEUR.exe`. On the welcome page:
+- **On this PC**: the game starts its bundled server on 127.0.0.1:7420 (LocalServer autoload; reuses a server already answering on that port).
+- **Host for friends**: same server bound to 0.0.0.0; the page shows `<LAN IPv4>:7420`. Windows asks once to allow `node.exe` through the firewall (private networks).
+- **Join a friend**: the client connects to the typed address; no local server.
+Over the internet the host must forward TCP 7420 on the router (or a hosted server is used): not automated.
