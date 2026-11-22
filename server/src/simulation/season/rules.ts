@@ -14,3 +14,21 @@ export const MAX_MARKETING_DAILY_CENTS = 500_000;
 export const BANKRUPTCY_DAYS = 60;
 export const CANDIDATES_PER_ROLE = 8;
 export const SALARY_CUT_MOTIVATION_HIT = 10;
+
+/** Days an offer waits before the candidate decides (ECONOMY_RULES 16.9). */
+export const OFFER_RESOLUTION_DAYS = 3;
+/** Hiring offers a company may have waiting at once. */
+export const MAX_PENDING_OFFERS = 5;
+/** Days a resolved offer stays visible before it is pruned. */
+export const RESOLVED_OFFER_KEEP_DAYS = 30;
+/** A candidate accepts nothing below this share of the asking salary (bp). */
+export const RESERVATION_BP = 9_000;
+/** Overdue payroll or loan days before the company is insolvent (warning) and bankrupt. */
+export const INSOLVENCY_WARNING_DAYS = 30;
+/** Runway (months) under which the low-runway notification fires, and the critical level. */
+export const LOW_RUNWAY_MONTHS = 3;
+export const CRITICAL_RUNWAY_MONTHS = 1.5;
+/** Notifications kept per human participant. */
+export const MAX_NOTIFICATIONS_KEPT = 60;
+/** Notifications the view returns. */
+export const NOTIFICATIONS_IN_VIEW = 30;

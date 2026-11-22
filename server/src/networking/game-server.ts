@@ -14,6 +14,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { SeasonState } from '../simulation/season/state.ts';
 import { SeasonRuntime } from './season-runtime.ts';
 import type { RuntimeOptions } from './season-runtime.ts';
+import { wireResult } from './command-result.ts';
 import { Sessions } from './sessions.ts';
 import { SERVER_VERSION, WsGateway } from './ws-gateway.ts';
 import { buildView } from './view.ts';
@@ -172,7 +173,7 @@ export class GameServer {
     }
     if (req.method === 'POST' && url.pathname === '/command') {
       const outcome = this.runtime.submitCommand(participantId, undefined, body);
-      return this.send(res, outcome.result.ok ? 200 : 422, outcome.result, deprecated);
+      return this.send(res, outcome.result.ok ? 200 : 422, wireResult(outcome), deprecated);
     }
     return this.send(res, 404, { ok: false, code: 'NOT_FOUND', message: 'Unknown endpoint' });
   }

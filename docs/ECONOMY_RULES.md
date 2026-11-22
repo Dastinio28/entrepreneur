@@ -491,6 +491,35 @@ One candidate pool per season, shared by all companies, per role. A candidate is
 
 Daily, for each employee on payroll, with monthly gross `M` and day `k` of the month (1 to 30) of the days employed: gross share `g = floor(M · k / 30) − floor(M · (k−1) / 30)`, employer cost `e = floor(E · k / 30) − floor(E · (k−1) / 30)` with `E = roundHE(M · 3000 / 10000)`. One `PAYROLL_ACCRUAL` per company per day: Dr 6000 `Σ g`, Dr 6100 `Σ e` / Cr 2100 `Σ (g + e)`. Employees hired or removed mid-month are paid exactly for the days employed; a salary change applies to the amounts accrued from the day of the change.
 
+### 16.9 Hiring offers with competition (implemented, round 2)
+
+The v1 engine resolves hiring once per game day, not per hour, and replaces the instant `HIRE_CANDIDATE` of the first
+build with a pending offer (data: `server/src/simulation/season/rules.ts`, `hiring.ts`, `commands-hiring.ts`).
+
+- `MAKE_HIRE_OFFER {candidateId, salaryCents}`: the salary must be within the role's allowed range (80% of the market
+  minimum to 150% of the market maximum, the same band as `SET_EMPLOYEE_SALARY`); the candidate must still be in the pool
+  and must not leave before the answer; the company needs room in the team counting its pending offers, at most 5 offers
+  may wait at once, one per candidate, and the company needs cash for the recruitment fee (one month of the offered
+  salary) when it makes the offer and again when the candidate answers.
+- The offer is pending for `offerResolutionDays` = 3 game days (`resolvesDay = createdDay + 3`). It can be withdrawn for
+  free with `WITHDRAW_HIRE_OFFER {offerId}` while pending.
+- **Resolution** (daily tick, before the candidate pool refresh): for each candidate, every pending offer that is due
+  that day (any company, human or AI) is ranked by `effective = floor(salary * (10000 + appealBp) / 10000)`, highest
+  first, ties to the earlier offer. Offers below `reservation = floor(askingSalary * 9000 / 10000)` are never accepted.
+  The best eligible offer wins (the company must still be active, have room in the team and the cash for the fee, else
+  its offer lapses and the next one is tried). The winner is hired at the offered salary with motivation 70 and pays
+  the recruitment fee; all other due offers are rejected. An offer that is still pending when its candidate is gone is
+  marked `expired`.
+- **Company appeal** `appealBp = clamp(200 [a live product] + 300 [MRR up at least 10% over the last completed month]
+  - 500 [payroll overdue or last month missed] - 1000 [overdue for 30 days or more], -1500, +500)`: the same inputs as
+  16.6, computed from the completed-month history.
+- Notifications: `hire_accepted` for the winner; `hire_rejected` for the others (the message never names a salary);
+  `hire_expired` when the candidate left. The view lists `candidates[i].competingOffers` (pending offers from other
+  companies, a count only) and `company.hireOffers`.
+- `HIRE_CANDIDATE {candidateId}` is **deprecated**: it makes the same offer at the asking salary. AI companies use
+  `MAKE_HIRE_OFFER` with a salary of `ask * (1 + (hiringAggressiveness - 50) / 500)` rounded to EUR 10 (about +6% for the
+  growth hacker, -5% for the financial manager), one offer at a time.
+
 ## 17. Operating costs
 
 ### 17.1 Hosting (cost of revenue)
@@ -593,6 +622,12 @@ Valuation is informational: it prices investor offers, feeds rankings and appear
 - **Payments are capped at cash.** A liability payment (payroll, AP, loan installment, tax) pays `min(balance, availableCash)` in priority order payroll → loan → AP → tax. The unpaid remainder is *overdue* with `dueTick` equal to the scheduled payment tick. Overdue balances are retried at every daily process while cash is above zero.
 - **Missed payroll.** A payroll run that could not pay the whole accrued balance is a missed payroll (16.5).
 - **Obligation age** = days since the `dueTick` of the oldest unpaid overdue balance. At age ≥ **30 days** (`insolvencyDays`) the company becomes `insolvent`; at age ≥ **60 days** (`bankruptcyDays`) it becomes `bankrupt`. Paying all overdue balances returns an insolvent company to `active`; bankruptcy is final.
+- **Implementation (v1, round 2):** payroll at the monthly close pays `min(owed, cash)`; whatever remains stays in 2100
+  and the company is flagged overdue (`payrollOverdueSinceDay`, the 60-day clock). Every day the cash on hand is applied
+  to the arrears; when they are cleared the clock stops (and a `Payroll arrears cleared` notification is sent). A missed
+  loan instalment starts the same clock and it stops at the next close where everything is paid. Notifications:
+  `payroll_missed` and `loan_missed` (critical), `low_runway` (runway under 3 months, critical under 1.5, at most every
+  30 days), `insolvency_warning` (overdue 30 days or more, every 15 days), `bankruptcy`.
 - **Insolvent restrictions:** cannot hire, launch products, raise equity or loans, or top up with new shares priced above the last round; may still sell, pay and fire. Candidate appeal and employee motivation drop (16.5, 16.6).
 - **Bankrupt:** all products retire, customers lapse at the next daily process, payments stop, the company is frozen and ranks below every solvent company (23). The founder keeps remaining personal cash. The season-level restart rule (default: one restart with remaining personal cash, ranked below solvent companies) is specified in the game design document and the seasons module.
 
@@ -678,6 +713,21 @@ Companies are ordered by (solvent before bankrupt, overall score descending, fou
 
 Five rankings by raw metric (higher is better), same tie-breakers, solvent before bankrupt: highest growth (annualised MRR growth), highest profitability (operating margin), largest market share, best innovation (`innovationIndex` = best live product quality (0–1000) + 100 per segment in which the company launched first, capped at +200), best financial management (stability score). Secondary rankings use the same 3-month averaging.
 
+**Implementation (v1, round 2).** The v1 engine computes the secondary entries from the latest values, with these
+sliding windows of completed months, and returns "n/a" (`value: null`) instead of a degenerate number:
+
+| Ranking | Window | n/a until | Display |
+|---|---|---|---|
+| highest growth | MRR of the latest completed month against the one up to 6 months earlier, annualised, capped at +500% and floored at -100% | 4 completed months of history and a starting MRR of at least EUR 500 | `+34.2%/yr` |
+| highest profitability | operating margin over the last 6 completed months, clamped -200% to +100% | 3 completed months and EUR 1,000 of revenue in the window | `+12.5%` |
+| largest market share | live share of recurring revenue | the company has no MRR | `19.0%` |
+| best innovation | best live product quality + 100 per segment launched first (max +200) | no live product | `412 pts` |
+| best financial management | payroll reliability, runway (max 24 months) and net assets | no completed month | `640 pts` |
+
+`n/a` entries sort after every real value. The same `growthBp` and `operatingMarginBp` (nullable) feed the overall score:
+a missing margin counts as -100% and a missing growth as 0%, so early in a season they neither reward nor punish. The
+valuation multiple and investor checks keep their own 6-month growth figure (`momentumBp`), which is never displayed.
+
 ## 24. Anti-exploit rules
 
 - **Debt never raises the score.** Cash from a loan is offset by the loan in equity value; the interest paid lowers profitability.
@@ -728,6 +778,52 @@ RNG streams are named and seeded from the season seed: `pool:<roleId>` (candidat
 3. Compute per seed: MRR at months 6, 12, 18, 24 per company; first-month cash crunch; bankruptcies; Gini of market share; funding rounds taken.
 4. **Acceptance bands:** competent policy median MRR at month 24 in [€20,000, €60,000] and its 5th percentile above €5,000; top policy 95th percentile ≥ €150,000; idle policy: MRR at month 24 below 25% of its peak MRR, and insolvent or bankrupt in at least 90% of seeds; at least one cash crunch in 60% to 100% of AI seasons; at most 15% of AI companies bankrupt; each AI profile's median MRR within a factor 3 of the best profile's; no invariant violation (section 30) in any run.
 5. If a band fails, adjust parameters in this order: `baseConversionBp`, `monthlyProspectBp`, `maxDailyGainBp`/`halfSaturationDailySpendCents`, hosting and salary levels. Each change updates this document, bumps no schema unless the structure changes, and is re-run with the same seeds. Changes to rules after a season begins are not allowed (the ruleset version is fixed per season).
+
+### 28.3 Calibration of the v1 engine (round 2, 2026-11-22)
+
+Tool: `npm run sim -- --seeds 1-100 --policy none|idle|competent|top [--tweak "freelancers.monthlyProspectBp*1.5,profile:innovator.pricingStanceBp=10800"]`
+(seasons of 8 competitors: the scripted player of `tools/bot-policies.ts` as one human seat plus 7 AI, or 8 AI for `none`;
+every action goes through `applyCommand`). `tests/seasons/calibration.test.ts` re-checks the bands on 8 seeds. The scripted
+players are deliberately plain: **competent** launches in month 2, prices at reference, spends 12% of revenue on marketing
+(a cash-based budget before revenue exists), adds one developer per EUR 5,000 MRR when the runway after the hire stays at
+6 months or more, opens a small-business product from EUR 3,000 MRR and borrows only under 2.5 months of runway; **top**
+prices 10% under reference, spends 45% of revenue on marketing, adds a developer per EUR 3,000 MRR and buys outsourced
+development while cash allows; **idle** founds, launches, hires two developers and never acts again.
+
+Changes (data first, one code fix): `data/industries/saas.json` freelancers `monthlyProspectBp` 80 to 120;
+`pricingStanceBp` of the AI profiles growth hacker 8,500 to 9,000, aggressive competitor 8,000 to 8,500, innovator 11,500
+to 10,800, financial manager 10,500 to 10,200. Code: payroll payments are capped at cash and retried daily (section 21)
+instead of all-or-nothing, because a single missed month left companies bankrupt while holding more cash than the month's
+payroll. Median MRR at the end of months 6, 12, 18 and 24 (100 seasons each; EUR):
+
+| | before | after |
+|---|---|---|
+| AI growth hacker (n 200) | 3,584 / 15,440 / 30,768 / 47,096 | 4,905 / 21,726 / 40,673 / 59,126 |
+| AI aggressive competitor (n 100) | 3,713 / 15,090 / 27,728 / 38,093 | 5,456 / 22,696 / 37,952 / 49,600 |
+| AI strategic entrepreneur (n 100) | 1,425 / 5,434 / 10,393 / 17,832 | 2,024 / 8,332 / 17,537 / 30,144 |
+| AI financial manager (n 200) | 1,220 / 4,740 / 8,420 / 13,040 | 2,290 / 9,396 / 18,468 / 26,876 |
+| AI innovator (n 200) | 1,323 / 4,515 / 8,243 / 12,275 | 2,020 / 8,050 / 15,480 / 26,540 |
+| best / weakest AI profile at month 24 | factor 3.8 | **factor 2.2** (target within 3) |
+| **competent** player (n 100) | 4,370 / 8,702 / 12,980 / 16,822 | 6,413 / 14,218 / 20,795 / **26,895** |
+| competent: 5th / 95th percentile at month 24 | 14,839 / 18,565 | **24,826** / 29,809 (target 5th above 5,000) |
+| top player (n 100) | 5,398 / 11,857 / 17,315 / 22,101 | 8,679 / 20,877 / 30,139 / 37,078 |
+| idle player | bankrupt 100%, MRR under 25% of peak in 100% | unchanged (target 90%) |
+| AI companies bankrupt | 0 of 800 | 0 of 800 (target at most 15%) |
+| competitors per season | 8 | 8 |
+
+Average final rank of the competent player among 8: 5.8 before, 7.4 after (the AI profiles gained more than it did);
+the top player ranks 6.3 on average. The AI growth hackers and aggressive competitors (about 50,000 to 59,000 MRR) set the
+pace; the other three profiles sit at 26,000 to 30,000, so the profiles are really different.
+
+**Not met, on purpose or for lack of time (open):**
+- *Cash crunch in 60 to 100% of AI seasons* (28.2): the AI never misses a payroll, because every profile keeps a runway
+  floor of 3 or more months before hiring or spending. It would need a riskier AI or random cash shocks; it changes AI
+  design (AI_DESIGN.md), so it was not done in this round. Seasons with the scripted players show crunches only for the
+  idle player (100%).
+- *Top policy 95th percentile above EUR 150,000* (28.2): the scripted top player reaches about 40,000. The scripted
+  policies stay inside two segments and never sell to medium businesses; a human with sales staff and three products
+  has room the script does not use, but this was not verified.
+- Bounds on 200 seeds and the Gini of market share were not computed; the bands above use 100 seeds per policy.
 
 ## 29. Parameter index
 
@@ -821,3 +917,12 @@ simulated yet (bank loans and equity rounds are: `REQUEST_LOAN`, `REQUEST_FINANC
 ## Implementation note — salary changes (decided by default, night of 22/11)
 
 `SET_EMPLOYEE_SALARY` accepts a monthly salary between 80% of the role's market minimum and 150% of its market maximum. The v1 engine's motivation target is 70 at the market reference salary (midpoint of the role band), plus or minus 4 points per 10% above or below it, clamped to 30–95; motivation moves one point a day toward it. A pay cut lowers motivation by 10 immediately. Payroll accrues the new salary from the day of the change (section 16).
+
+## Implementation status (2026-11-22, build round 2, server track)
+
+Added to the v1 engine: hiring offers with competition and the appeal model (16.9), notifications (21), windowed growth
+and margin with n/a in the secondary rankings (23.5), partial payroll payments with daily arrears retry (21), the
+calibration harness and its table (28.3). Modules: `hiring`, `commands-hiring`, `notifications`, `public-rules`,
+`ranking`. The golden fingerprints in `tests/seasons/golden-determinism.test.ts` were re-recorded on purpose for these
+changes. The view fields and the protocol additions are documented in MULTIPLAYER.md.
+

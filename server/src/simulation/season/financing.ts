@@ -61,7 +61,7 @@ export function financingMetrics(state: SeasonState, company: Company): Financin
   const grossMarginBp = is.revenueCents > 0 ? Math.round((is.grossProfitCents * 10000) / is.revenueCents) : 0;
   return {
     mrrCents: k.mrrCents,
-    mrrGrowthBp: k.growthBp,
+    mrrGrowthBp: k.momentumBp,
     monthlyChurnBp: k.churnBp,
     grossMarginBp,
     teamSize: company.employees.length + 1,

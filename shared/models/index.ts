@@ -11,3 +11,4 @@ export type * from './journal.ts';
 export type * from './command.ts';
 export type * from './ranking.ts';
 export type * from './account.ts';
+export type * from './notification.ts';

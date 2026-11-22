@@ -38,6 +38,12 @@ export function parseCommand(raw: unknown): Command | CommandResult {
     case 'HIRE_CANDIDATE':
       if (typeof c.candidateId !== 'string') return fail('INVALID', 'candidateId required');
       return { type: 'HIRE_CANDIDATE', candidateId: c.candidateId };
+    case 'MAKE_HIRE_OFFER':
+      if (typeof c.candidateId !== 'string' || !isInt(c.salaryCents)) return fail('INVALID', 'candidateId and salaryCents required');
+      return { type: 'MAKE_HIRE_OFFER', candidateId: c.candidateId, salaryCents: c.salaryCents };
+    case 'WITHDRAW_HIRE_OFFER':
+      if (typeof c.offerId !== 'string') return fail('INVALID', 'offerId required');
+      return { type: 'WITHDRAW_HIRE_OFFER', offerId: c.offerId };
     case 'FIRE_EMPLOYEE':
       if (typeof c.employeeId !== 'string') return fail('INVALID', 'employeeId required');
       return { type: 'FIRE_EMPLOYEE', employeeId: c.employeeId };

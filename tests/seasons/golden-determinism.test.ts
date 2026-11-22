@@ -3,6 +3,11 @@
  * human, reduced to a hash of the final journal, rankings and state. The hashes below were recorded
  * BEFORE the engine was split into modules; a refactor must keep them identical. If a deliberate rules
  * change alters behaviour, re-record them and say so in the commit message.
+ *
+ * Re-recorded on 2026-11-22 (build round 2, server track), deliberately: hiring offers with competition
+ * (AI hires through MAKE_HIRE_OFFER), notifications and offers in the state, windowed growth and margin
+ * in the score, partial payroll payments with daily arrears retry, and the calibration data changes
+ * (freelancer prospect flow, AI pricing stances; ECONOMY_RULES 28.3).
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

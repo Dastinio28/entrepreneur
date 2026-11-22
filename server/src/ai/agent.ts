@@ -16,6 +16,7 @@ import {
   productsOf,
 } from '../simulation/season/engine.ts';
 import type { Command, CommandResult } from '../simulation/season/engine.ts';
+import { OFFER_RESOLUTION_DAYS } from '../simulation/season/rules.ts';
 import type { Company, Participant, Product, SeasonState } from '../simulation/season/state.ts';
 
 /** Segments each profile starts in. The strategic entrepreneur adds the least crowded one to freelancers. */
@@ -95,16 +96,20 @@ function manageTeam(state: SeasonState, p: Participant, profile: AiProfileData, 
   const devShare = company.employees.length === 0 ? 10000 : (devs * 10000) / company.employees.length;
   let role: 'developer' | 'marketing_specialist' | 'sales_manager' = 'developer';
   if (devShare > profile.rdShareBp + 2000 && devs > 0) role = needsSales && sellers <= marketers ? 'sales_manager' : 'marketing_specialist';
-  const pool = state.candidates.filter((c) => c.role === role);
+  // One offer at a time: wait for the candidate's answer before bidding again.
+  if (state.hireOffers.some((o) => o.companyId === company.id && o.status === 'pending')) return;
+  const pool = state.candidates.filter((c) => c.role === role && c.availableUntilDay > state.day + OFFER_RESOLUTION_DAYS);
   if (pool.length === 0) return;
   // Innovators prefer skill, financial managers price, others value for money.
   const scored = pool.map((c) => ({ c, score: profile.id === 'innovator' ? c.skill : profile.id === 'financial_manager' ? -c.askingSalaryCents : (c.skill * 100000) / c.askingSalaryCents }));
   scored.sort((a, b) => b.score - a.score || a.c.id.localeCompare(b.c.id));
   const pick = scored[0]!.c;
-  const extra = Math.round(pick.askingSalaryCents * 1.3) + 8000;
+  // Aggressive hirers bid above the asking salary and win more races; careful ones bid a little under it.
+  const salary = Math.round((pick.askingSalaryCents * (10000 + (profile.hiringAggressiveness - 50) * 20)) / 10000 / 1000) * 1000;
+  const extra = Math.round(salary * 1.3) + 8000;
   const margin = 3 + (100 - profile.hiringAggressiveness) / 20;
-  if (runwayMonths(state, company, extra) >= profile.minRunwayMonths + margin && cashOf(state, company.id) > pick.askingSalaryCents * 3) {
-    submit(state, p, { type: 'HIRE_CANDIDATE', candidateId: pick.id }, log);
+  if (runwayMonths(state, company, extra) >= profile.minRunwayMonths + margin && cashOf(state, company.id) > salary * 3) {
+    submit(state, p, { type: 'MAKE_HIRE_OFFER', candidateId: pick.id, salaryCents: salary }, log);
   }
 }
 

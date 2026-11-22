@@ -90,6 +90,7 @@ describe('salary changes', () => {
     const { s } = founded();
     const candidate = s.candidates[0]!;
     expect(applyCommand(s, 'h1', { type: 'HIRE_CANDIDATE', candidateId: candidate.id }).ok).toBe(true);
+    for (let i = 0; i < 3; i++) stepDay(s); // the candidate answers after three days
     return { s, employeeId: companyById(s, s.companies[0]!.id)!.employees[0]!.id };
   }
 

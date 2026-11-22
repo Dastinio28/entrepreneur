@@ -62,6 +62,8 @@ export function createSeason(setup: SeasonSetup): SeasonState {
     events: [],
     eventCooldowns: {},
     news: [],
+    hireOffers: [],
+    notifications: [],
   };
   const addParticipant = (p: Omit<Participant, 'personEntityId' | 'companyId' | 'connected'>) => {
     const participant: Participant = { ...p, personEntityId: `person_${p.id}`, companyId: null, connected: false };

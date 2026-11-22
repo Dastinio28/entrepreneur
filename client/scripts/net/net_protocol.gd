@@ -88,22 +88,58 @@ static func command_payload(command: Dictionary, command_id: String) -> Dictiona
 	return {"commandId": command_id, "type": str(command.get("type", "")), "payload": rest}
 
 
-## A `command_result` payload in the shape the UI has always received: ok, code, message, id.
+## A `command_result` payload as the UI receives it: every field the server sent is passed through
+## unchanged (`ok`, `commandId`, `type`, `targetId`, `message`, `error`, `status`, `code`, `id`,
+## `sequence`...), with `ok`, `code`, `message`, `status`, `commandId` and `type` always present, whole
+## numbers as ints, and a fallback message for a refusal that came without one.
 static func result_from(payload: Dictionary) -> Dictionary:
-	var out: Dictionary = {
-		"ok": bool(payload.get("ok", false)),
-		"code": str(payload.get("code", "")),
-		"message": str(payload.get("message", "")),
-		"status": str(payload.get("status", "")),
-		"commandId": str(payload.get("commandId", "")),
-	}
-	if payload.has("id"):
-		out["id"] = str(payload["id"])
+	var out: Dictionary = normalize(payload.duplicate(true))
+	out["ok"] = bool(payload.get("ok", false))
+	out["code"] = str(payload.get("code", ""))
+	out["message"] = str(payload.get("message", ""))
+	out["status"] = str(payload.get("status", ""))
+	out["commandId"] = str(payload.get("commandId", ""))
+	out["type"] = str(payload.get("type", ""))
+	for key: String in ["id", "targetId"]:
+		if payload.has(key):
+			out[key] = str(payload[key])
 	if payload.get("sequence") != null:
 		out["sequence"] = int(payload["sequence"])
 	if out["ok"] == false and out["message"] == "":
 		out["message"] = "Refused (%s)" % out["code"]
 	return out
+
+
+## A locally built refusal (offline, link lost) in the same shape as a server result.
+static func local_failure(code: String, message: String, command: Dictionary, command_id: String = "") -> Dictionary:
+	return {
+		"ok": false,
+		"code": code,
+		"message": message,
+		"status": "rejected",
+		"commandId": command_id,
+		"type": str(command.get("type", "")),
+		"error": {"code": code, "message": message},
+	}
+
+
+## The notifications of `list` (any order) that `seen` does not know yet, oldest first, marking them
+## as seen. Both the `notification` push and the lists inside views go through this, so a
+## notification is announced once however many times the server repeats it.
+static func fresh_notifications(seen: Dictionary, list: Variant) -> Array[Dictionary]:
+	var fresh: Array[Dictionary] = []
+	if not (list is Array):
+		return fresh
+	for entry: Variant in list:
+		if not (entry is Dictionary):
+			continue
+		var note: Dictionary = normalize(entry)
+		var id: String = str(note.get("id", ""))
+		if id == "" or seen.has(id):
+			continue
+		seen[id] = true
+		fresh.push_front(note) # views list newest first, so inserting at the front yields oldest first
+	return fresh
 
 
 ## A random command id (32 hex characters), unique per command and stable across resends.

@@ -9,8 +9,73 @@ import { incomeStatement } from '../simulation/finance/statements.ts';
 import { segmentData } from '../simulation/season/catalog.ts';
 import { investorArchetypes } from '../simulation/season/financing.ts';
 import { cashOf, companyById, monthlyBurnOf, productivityBp } from '../simulation/season/engine.ts';
+import { competingOffers, hireOffersView } from '../simulation/season/hiring.ts';
+import { notificationsOf } from '../simulation/season/notifications.ts';
+import { publicRules } from '../simulation/season/public-rules.ts';
 import { companyKpis, computeRankings } from '../simulation/season/ranking.ts';
+import type { SeasonRankings } from '../simulation/season/ranking.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
+
+interface ArchivedRow {
+  readonly kind?: string;
+  readonly participantName?: string;
+  readonly companyName?: string;
+  readonly rank?: number;
+  readonly score?: number;
+  readonly mrrCents?: number;
+  readonly valuationCents?: number;
+}
+
+interface ArchivedSeasonLike {
+  readonly seasonId?: string;
+  readonly name?: string;
+  readonly endedDay?: number;
+  readonly competitors?: number;
+  readonly rankings?: ArchivedRow[];
+}
+
+/** Display name of a season id: `season_3` becomes "Season 3". */
+export function seasonLabel(seasonId: string): string {
+  const m = /^season_(\d+)$/.exec(seasonId);
+  return m ? `Season ${m[1]}` : seasonId;
+}
+
+/** This player's finished seasons from the archive, newest first (matched by the name they played under). */
+function seasonHistoryOf(archive: readonly unknown[], myName: string): unknown[] {
+  const out: unknown[] = [];
+  for (const raw of archive as ArchivedSeasonLike[]) {
+    const rows = raw.rankings ?? [];
+    const mine = rows.find((r) => r.kind === 'human' && r.participantName?.toLowerCase() === myName.toLowerCase());
+    if (mine === undefined || raw.seasonId === undefined) continue;
+    out.push({
+      seasonId: raw.seasonId,
+      name: raw.name ?? seasonLabel(raw.seasonId),
+      endedDay: raw.endedDay ?? 0,
+      rank: mine.rank ?? 0,
+      competitors: raw.competitors ?? rows.length,
+      scorePoints: mine.score ?? 0,
+      mrrCents: mine.mrrCents ?? 0,
+      valuationCents: mine.valuationCents ?? 0,
+      companyName: mine.companyName ?? '',
+    });
+  }
+  return out.reverse();
+}
+
+function overallView(rankings: SeasonRankings, meId: string, name: (id: string) => string): unknown[] {
+  return rankings.overall.map((r) => ({
+    rank: r.rank,
+    companyName: r.companyName,
+    founder: name(r.participantId),
+    kind: r.kind,
+    status: r.status,
+    score: r.score,
+    mrrCents: r.mrrCents,
+    valuationCents: r.valuationCents,
+    marketShareBp: r.marketShareBp,
+    isMe: r.participantId === meId,
+  }));
+}
 
 export function buildView(
   state: SeasonState,
@@ -65,16 +130,25 @@ export function buildView(
           customers: p.customers,
         })),
       employees: company.employees.map((e) => ({ ...e, productivityBp: productivityBp(e) })),
+      hireOffers: hireOffersView(state, company),
       history: company.history,
     };
   }
   const rankings = computeRankings(state);
+  const myName = name(me.id);
+  const overall = overallView(rankings, me.id, name);
+  const secondary: Record<string, unknown[]> = {};
+  for (const [key, list] of Object.entries(rankings.secondary)) {
+    secondary[key] = list.map((e, i) => ({ rank: i + 1, companyName: e.companyName, value: e.value, display: e.display, unit: e.unit, isMe: e.participantId === me.id }));
+  }
+  const myRow = rankings.overall.find((r) => r.participantId === me.id);
   return {
     seasonId: state.seasonId,
     day: state.day,
     endDay: state.endDay,
     status: state.status,
-    me: { id: me.id, name: name(me.id), personalCashCents: cashOf(state, me.personEntityId) },
+    me: { id: me.id, name: myName, personalCashCents: cashOf(state, me.personEntityId) },
+    rules: publicRules(),
     company: companyView,
     market: SEGMENT_IDS.map((s) => ({
       id: s,
@@ -87,24 +161,23 @@ export function buildView(
         .filter((p) => p.status === 'live' && p.segments.includes(s))
         .map((p) => ({ name: p.name, company: companyById(state, p.companyId)!.name, priceCents: p.priceCents, customers: p.customers[s] })),
     })),
-    candidates: state.candidates.map((c) => ({ id: c.id, name: c.name, role: c.role, skill: c.skill, experienceYears: c.experienceYears, askingSalaryCents: c.askingSalaryCents })),
-    rankings: {
-      overall: rankings.overall.map((r) => ({
-        rank: r.rank,
-        companyName: r.companyName,
-        founder: name(r.participantId),
-        kind: r.kind,
-        status: r.status,
-        score: r.score,
-        mrrCents: r.mrrCents,
-        valuationCents: r.valuationCents,
-        marketShareBp: r.marketShareBp,
-        isMe: r.participantId === me.id,
-      })),
-      secondary: rankings.secondary,
-    },
+    candidates: state.candidates.map((c) => ({
+      id: c.id,
+      name: c.name,
+      role: c.role,
+      skill: c.skill,
+      experienceYears: c.experienceYears,
+      askingSalaryCents: c.askingSalaryCents,
+      competingOffers: competingOffers(state, c.id, company?.id ?? null),
+    })),
+    rankings: { overall, secondary },
     events: state.events.map((e) => ({ name: e.name, description: e.description, segment: e.segment, endDay: e.endDay })),
     news: state.news.slice(-12).reverse(),
+    notifications: notificationsOf(state, me.id),
+    ...(state.status === 'ended'
+      ? { seasonResult: { finalRankings: overall, myRank: myRow?.rank ?? null, competitors: rankings.overall.length, endedDay: state.day } }
+      : {}),
+    seasonHistory: seasonHistoryOf(archive, myName),
     archive,
   };
 }

@@ -12,7 +12,10 @@ extends Node
 
 signal state_updated(state: Dictionary)
 signal connection_changed(online: bool, message: String)
+## A result carries `ok`, `commandId`, `type`, `targetId` (optional), `message` and `error` (when refused).
 signal command_finished(result: Dictionary)
+## One new notification (from the push or from a view); never emitted twice for the same id.
+signal notification_received(notification: Dictionary)
 
 const DEFAULT_PROFILE_PATH: String = "user://profile.cfg"
 const CLIENT_VERSION: String = "0.1.0"
@@ -44,6 +47,7 @@ var _announced_online: bool = false
 var _ping_in: float = NetProtocol.PING_SECONDS
 var _silent_for: float = 0.0
 var _pending: Dictionary = {} # commandId -> command Dictionary, waiting for its result
+var _seen_notifications: Dictionary = {} # notification id -> true, for dedupe
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -85,7 +89,7 @@ func login(player_name_value: String) -> void:
 ## Sends one command; the answer arrives through `command_finished`.
 func send_command(command: Dictionary) -> void:
 	if not online or _socket == null:
-		command_finished.emit({"ok": false, "code": "OFFLINE", "message": "Not connected to the server", "status": "rejected"})
+		command_finished.emit(NetProtocol.local_failure("OFFLINE", "Not connected to the server", command))
 		return
 	var command_id: String = NetProtocol.new_command_id()
 	_pending[command_id] = command
@@ -203,7 +207,18 @@ func _on_frame(frame: Dictionary) -> void:
 			var view: Variant = payload.get("view")
 			if view is Dictionary:
 				state = view
+				# A snapshot (first connection, reconnect, resync) only records what the player already
+				# had; a later update announces whatever the push did not already deliver.
+				if str(frame["type"]) == "season_snapshot":
+					_seen_notifications.clear() # ids restart with every season
+				var announced: Array[Dictionary] = NetProtocol.fresh_notifications(_seen_notifications, state.get("notifications"))
 				state_updated.emit(state)
+				if str(frame["type"]) == "tick_update":
+					for note: Dictionary in announced:
+						notification_received.emit(note)
+		"notification":
+			for note: Dictionary in NetProtocol.fresh_notifications(_seen_notifications, [payload]):
+				notification_received.emit(note)
 		"command_result":
 			var command_id: String = str(payload.get("commandId", ""))
 			if _pending.erase(command_id):
@@ -239,7 +254,7 @@ func _pending_fail_if_stopped() -> void:
 	if not _stopped:
 		return
 	for command_id: String in _pending:
-		command_finished.emit({"ok": false, "code": "OFFLINE", "message": "Not connected to the server", "status": "rejected", "commandId": command_id})
+		command_finished.emit(NetProtocol.local_failure("OFFLINE", "Not connected to the server", _pending[command_id], command_id))
 	_pending.clear()
 
 

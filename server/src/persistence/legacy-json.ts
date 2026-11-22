@@ -31,5 +31,5 @@ export function deserializeLegacySeason(text: string): SeasonState {
   for (const p of file.state.participants) ledger = registerEntity(ledger, p.personEntityId, 'person');
   for (const c of file.state.companies) ledger = registerEntity(ledger, c.id, 'company');
   for (const entry of file.journal) ledger = postEntry(ledger, entry);
-  return { ...file.state, ledger } as SeasonState;
+  return { ...file.state, hireOffers: file.state.hireOffers ?? [], notifications: file.state.notifications ?? [], ledger } as SeasonState;
 }

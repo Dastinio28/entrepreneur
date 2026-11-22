@@ -15,6 +15,8 @@ import { COMMAND_TYPES } from '../../../shared/constants/command-types.ts';
 import { SEGMENT_IDS } from '../../../shared/constants/catalog-ids.ts';
 import { decodeClientFrame, PROTOCOL_LIMITS, PROTOCOL_VERSION } from '../../../shared/schemas/protocol/messages.ts';
 import type { ClientMessage, ProtocolErrorCode } from '../../../shared/schemas/protocol/messages.ts';
+import { latestNotificationSeq, notificationSeq, notificationsAfter } from '../simulation/season/notifications.ts';
+import { wireResult } from './command-result.ts';
 import { TokenBucket } from './rate-limit.ts';
 import type { SeasonRuntime } from './season-runtime.ts';
 import type { Sessions } from './sessions.ts';
@@ -51,6 +53,8 @@ interface Connection {
   participantId: string | undefined;
   lastActivityMs: number;
   abuse: number;
+  /** Highest notification sequence already sent to this connection (in a snapshot or as a push). */
+  notifSeq: number;
   helloTimer: NodeJS.Timeout | undefined;
 }
 
@@ -108,6 +112,7 @@ export class WsGateway {
       participantId: undefined,
       lastActivityMs: this.now(),
       abuse: 0,
+      notifSeq: 0,
       helloTimer: undefined,
     };
     this.connections.add(conn);
@@ -184,9 +189,20 @@ export class WsGateway {
       ...this.timing(),
       view: this.viewOf(conn.participantId as string),
     });
+    conn.notifSeq = latestNotificationSeq(season, conn.participantId as string);
+  }
+
+  /** Pushes every notification this connection has not been sent yet, oldest first. */
+  private pushNotifications(conn: Connection): void {
+    const season = this.options.runtime().season;
+    for (const n of notificationsAfter(season, conn.participantId as string, conn.notifSeq)) {
+      this.send(conn, 'notification', { id: n.id, day: n.day, kind: n.kind, severity: n.severity, title: n.title, body: n.body });
+      conn.notifSeq = Math.max(conn.notifSeq, notificationSeq(n.id));
+    }
   }
 
   private sendUpdate(conn: Connection): void {
+    this.pushNotifications(conn);
     this.send(conn, 'tick_update', { ...this.timing(), view: this.viewOf(conn.participantId as string) });
   }
 
@@ -305,20 +321,10 @@ export class WsGateway {
     }
     const { commandId, type, payload } = message.payload;
     if (!bucket.take()) {
-      return this.send(conn, 'command_result', { commandId, status: 'rejected', ok: false, code: 'RATE_LIMITED', message: 'Too many commands', appliedAfterTick: null, sequence: null });
+      return this.send(conn, 'command_result', { commandId, type, status: 'rejected', ok: false, code: 'RATE_LIMITED', message: 'Too many commands', error: { code: 'RATE_LIMITED', message: 'Too many commands' }, appliedAfterTick: null, sequence: null });
     }
     const outcome = this.options.runtime().submitCommand(pid, commandId, { ...payload, type });
-    const r = outcome.result;
-    this.send(conn, 'command_result', {
-      commandId,
-      status: outcome.status,
-      ok: r.ok,
-      code: r.ok ? 'OK' : r.code,
-      message: r.ok ? '' : r.message,
-      ...(r.ok && r.id !== undefined ? { id: r.id } : {}),
-      appliedAfterTick: outcome.appliedAfterTick,
-      sequence: outcome.sequence,
-    });
+    this.send(conn, 'command_result', wireResult(outcome));
     this.sendUpdate(conn);
   }
 }

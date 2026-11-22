@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import type { SegmentId } from '../../../../shared/constants/catalog-ids.ts';
 import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
 import type { Rng } from '../random/prng.ts';
+import { notifyCompany } from './notifications.ts';
 import type { ActiveEvent, SeasonState } from './state.ts';
 
 interface EventTemplate {
@@ -117,4 +118,9 @@ export function updateEvents(state: SeasonState, rng: Rng): void {
   state.events.push(event);
   state.eventCooldowns[t.id] = event.endDay + t.cooldownDays;
   state.news.push({ day: state.day, text: `${t.name}${chosen.segment ? ` (${chosen.segment})` : ''}: ${t.description}` });
+  for (const company of state.companies) {
+    if (company.status !== 'active') continue;
+    const affected = event.segment === null || state.products.some((p) => p.companyId === company.id && p.status !== 'retired' && p.segments.includes(event.segment as SegmentId));
+    if (affected) notifyCompany(state, company, { kind: 'event', severity: 'info', title: event.name, body: event.description });
+  }
 }

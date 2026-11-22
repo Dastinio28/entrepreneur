@@ -6,7 +6,7 @@
   "weights": { "growth": 4000, "profitability": 1000, "quality": 1500, "marketShare": 2500, "cashSafety": 1000 },
   "minRunwayMonths": 3,
   "maxMarketingShareOfRevenueBp": 6000,
-  "pricingStanceBp": 8500,
+  "pricingStanceBp": 9000,
   "rdShareBp": 2500,
   "hiringAggressiveness": 80,
   "riskTolerance": 80,

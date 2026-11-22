@@ -20,7 +20,7 @@
       "qualityExpectationDriftPerMonth": 4,
       "qualitySlopeMilli": 300,
       "baseConversionBp": 2500,
-      "monthlyProspectBp": 80,
+      "monthlyProspectBp": 120,
       "monthlyChurnBp": 600,
       "churnQualitySensitivityBp": 1000,
       "payment": { "cardShareBp": 10000, "invoiceTermDays": 0, "badDebtBp": 0 },

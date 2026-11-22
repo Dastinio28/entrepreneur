@@ -371,3 +371,21 @@ journal, rankings and state of a full 720-day season (AI only, and with a script
 command pipeline, season rollover), `sessions` (seat login, tokens), `ws-gateway` (protocol v1), `rate-limit` and `view`.
 Protocol details and gaps: MULTIPLAYER.md, "Implementation status".
 
+## 16. Implementation status (2026-11-22, build round 2, server track)
+
+**Season engine additions** (same facade, same rule: no module over about 250 lines): `commands-hiring` (offers),
+`hiring` (offer resolution, company appeal, view helpers), `notifications` (storage, alerts, push helpers),
+`public-rules` (the limits the view exposes), `ranking` (windowed growth and margin, secondary entries with `display`).
+The season state gained `hireOffers` and `notifications`; `Company.alertDays` throttles repeated alerts. Snapshots and
+legacy saves written before these fields load with empty lists. Daily order in `stepDay` is now: events, market,
+marketing, development, motivation, monthly close, arrears retry, bankruptcy check, investor offer expiry, health alerts,
+hire offer resolution, candidate refresh, offer sweep, season-end notices.
+
+**Networking additions:** `command-result` (the one place that shapes `command_result` and the HTTP reply), a per-connection
+notification cursor in `ws-gateway`, the final push before rollover in `season-runtime`. The documented stack, layers
+and dependency rules are unchanged.
+
+**Calibration tooling:** `npm run sim -- --seeds 1-100 --policy competent [--tweak ...]` and `tools/bot-policies.ts`
+(scripted players on the real command pipeline); `tests/seasons/calibration.test.ts` guards the bands. Results and the
+open gaps are in ECONOMY_RULES 28.3.
+

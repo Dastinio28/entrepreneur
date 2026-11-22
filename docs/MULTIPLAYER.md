@@ -75,8 +75,8 @@ All messages use the envelope of section 2; fields below describe `payload`.
 | `welcome` | `userId`, `displayName`, `serverVersion`, `protocol: 1`, `serverTimeMs`, `catalog` (segments, roles, command types, limits, display names keyed by id), `seasons` (open or joined seasons summary), `participation?` (the season and seat the account is in) | Reply to a valid `hello` |
 | `season_snapshot` | `season { id, name, presetId, status, startTick, endTick, startedAtMs, msPerTick }`, `tick`, `gameDate { year, month, day, hour }`, `you` (private view of own person and company), `market` (public), `competitors` (public views) | Full state at `tick` |
 | `tick_update` | `tick`, `gameDate`, `you` changes, `market` changes, `competitors` changes, `rankings?` | Sent per tick, or batched when catching up; carries only changed fields |
-| `command_result` | `commandId`, `status: "accepted" \| "rejected" \| "duplicate"`, `code`, `appliedAfterTick`, `sequence` | One per `command`; `code` is `OK` when accepted |
-| `notification` | `id`, `category`, `severity`, `tick`, `title`, `body`, `data?` | Finance alerts, offers, events, competitor moves |
+| `command_result` | `ok`, `commandId`, `type`, `targetId?`, `message`, `error?: { code, message }`, plus `status: "accepted" \| "rejected" \| "duplicate"`, `code`, `appliedAfterTick`, `sequence` | One per `command`; `code` is `OK` when accepted; `targetId` is the id of the product, employee, hire offer, offer or loan the command created or affected; `message` is human wording (the refusal reason when `ok` is false) |
+| `notification` | `id`, `day`, `kind`, `severity: "info" \| "warning" \| "critical"`, `title`, `body` | Pushed once per notification (hire answers, payroll, runway, insolvency, investor offers, events, season end); the same objects are listed in the view as `notifications` |
 | `season_status` | `seasonId`, `status` (`scheduled`, `open`, `running`, `ended`, `archived`), `reason?`, `participantCount`, `startsAtMs?` | Lifecycle changes |
 | `error` | `code`, `message`, `refSeq?` | Protocol-level errors |
 | `pong` | `clientTime`, `serverTimeMs` | Heartbeat answer |
@@ -252,7 +252,7 @@ Server: `server/src/networking/` (`npm run server`, port 7420, 127.0.0.1 only). 
 - The clock runs on the server only (`ENTREPRENEUR_MS_PER_DAY`, default 5000 ms per game day). Persistence and recovery
   (SQLite, a snapshot every game day, replay of the command log) are described in ARCHITECTURE.md section 7.
 
-**Not implemented yet:** `resume` (a fresh snapshot is always sent), `notification`, the season lifecycle before
+**Not implemented yet:** `resume` (a fresh snapshot is always sent), the season lifecycle before
 `running` (`scheduled`, `open`), `/v1/auth/*`, per-IP auth throttling, time-sync interpolation in the client, and
 catch-up of ticks missed during downtime (the clock resumes from the recovered day).
 
@@ -267,3 +267,56 @@ rate limits, resume and replacement, restart and season end), `game-server.test.
 - Bodies over 16 KiB are refused up front with HTTP 413 (`PAYLOAD_TOO_LARGE`) and the connection is closed.
 - Five wrong secrets in a row lock a name for one minute (HTTP 429, `TOO_MANY_ATTEMPTS`); a correct login resets the counter.
 - `tests/multiplayer/security.test.ts` covers the lock, oversized and hostile payloads (prototype keys, negative, huge, non-integer, string and object amounts, path-like ids, arrays, null) and spoofed participant ids: the identity always comes from the bearer token.
+
+## Implementation status (2026-11-22, build round 2, server track)
+
+**Command results.** Every `command_result` (WebSocket) and every `POST /command` reply (HTTP fallback) carries
+`{ ok, commandId, type, targetId?, message, error?: {code, message} }` and still carries the older fields (`status`,
+`code`, `id` equal to `targetId`, `sequence`, `appliedAfterTick`). `type` is the command type, `targetId` the id the
+command created or affected (company, product, `hoffer_*` hire offer, investor offer, loan), `message` human wording
+(a successful command has one too; the handler's own wording wins, for example the answer time of a hire offer).
+A refusal has `ok: false`, `code`, `message` and the same pair under `error`. A rate-limited command answers the same
+way (`RATE_LIMITED`). A duplicate `commandId` returns the stored result, message and `targetId` included.
+`ApiClient.command_finished(result)` passes the whole object through; offline refusals are built in the same shape.
+
+**New commands.** `MAKE_HIRE_OFFER {candidateId, salaryCents}`, `WITHDRAW_HIRE_OFFER {offerId}`. `HIRE_CANDIDATE
+{candidateId}` still works but is **deprecated**: it makes a hire offer at the candidate's asking salary (clamped to
+the allowed range); it no longer hires instantly. Rules: ECONOMY_RULES 16.9. Error codes added: `OFFER_PENDING`,
+`TOO_MANY_OFFERS`, `CANDIDATE_LEAVING`, `OFFER_CLOSED`, `SALARY_RANGE`, `UNKNOWN_OFFER`.
+
+**View additions** (existing fields untouched; each one is absent-safe for the client):
+- `rules { maxProductsPerCompany, minPriceCents, maxPriceCents, maxDailyMarketingCents, maxOutsourcedMonthlyCents,
+  salaryRanges {developer|sales_manager|marketing_specialist: {minCents, maxCents}}, bankruptcy {insolvencyGraceDays
+  (60), insolvencyWarningDays (30)}, hiring {offerResolutionDays (3), maxEmployees, maxPendingOffers,
+  reservationBp}, financing {offerValidityDays} }`: read from the same constants the command handlers enforce.
+- `candidates[i].competingOffers`: number of pending offers on that candidate from other companies (never their salaries).
+- `company.hireOffers [{id, candidateId, candidateName, role, salaryCents, status: pending|accepted|rejected|withdrawn|expired,
+  createdDay, resolvesDay}]`: pending first, then the latest resolved ones (kept 30 days).
+- `notifications [{id, day, kind, severity, title, body}]`: the latest 30 of this participant, newest first. Kinds:
+  `hire_accepted`, `hire_rejected`, `hire_expired`, `payroll_missed`, `loan_missed`, `low_runway`, `insolvency_warning`,
+  `bankruptcy`, `investor_offer`, `investor_offer_expired`, `event`, `season_ending` (30 and 7 days before the end),
+  `season_ended`. Only human participants receive notifications.
+- `rankings.secondary.<key>[]` entries are `{rank, companyName, value, display, unit, isMe}`; `value` is `null` and
+  `display` is `"n/a"` while the company is below the data threshold (ECONOMY_RULES 23.5). `unit` is `%/yr`, `%` or `pts`.
+  Company `kpis.growthBp` and `kpis.operatingMarginBp` are `null` in the same situation.
+- `seasonResult { finalRankings (same shape as rankings.overall), myRank, competitors, endedDay }` while `status` is `ended`.
+- `seasonHistory [{seasonId, name, endedDay, rank, competitors, scorePoints, mrrCents, valuationCents, companyName}]`:
+  this player's finished seasons, newest first, matched by the name they played under (empty array if none).
+
+**Notification push.** Message `notification` with the same object as the view entries. The gateway keeps, per
+connection, the highest notification sequence already sent: a snapshot (join, reconnect, `resync`) includes the list and
+pushes nothing for it; every `tick_update` is preceded by a `notification` frame for each new one. `ApiClient` adds the
+signal `notification_received(notification: Dictionary)`: it records the ids of a snapshot silently, announces a new id
+exactly once whether it arrives as a push or only inside a later view (dedupe by id), and forgets the ids on each new
+snapshot because ids restart with every season.
+
+**Season end.** When the last day is simulated the final results are archived (global database) first, then the last
+`tick_update` is pushed (it already carries `seasonResult` and the new `seasonHistory` entry), then every client is
+closed with 4410 and the next season starts. A client that wants to keep the end screen must keep the last ended view:
+`ApiClient.state` is replaced by the new season's snapshot after the reconnect.
+
+**Tests:** `tests/multiplayer/contracts.test.ts` (result contract over WebSocket and HTTP, duplicates, rate limit,
+notification push and dedupe, snapshot after being offline, season result and history across a restart),
+`tests/simulation/hiring-offers.test.ts`, `notifications-rankings.test.ts`, `payroll-arrears.test.ts`,
+`tests/persistence/offers-notifications-persistence.test.ts`, `client/tests/unit/test_net_api_client.gd`.
+
