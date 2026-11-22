@@ -185,3 +185,56 @@ static func wait_text(seconds: int) -> String:
 	if seconds >= 60:
 		return "about a minute"
 	return "%d s" % seconds
+
+
+# ------------------------------------------------------------------ server address (round 4)
+const DEFAULT_PORT: int = 7420
+const DEFAULT_ADDRESS: String = "127.0.0.1:7420"
+
+
+## What the player types in "Server address" ("192.168.1.20", "host:7420", "http://host:7420")
+## as a base URL ("http://192.168.1.20:7420"), or "" when it is not a usable address.
+static func base_url_from_address(address: String) -> String:
+	var text: String = address.strip_edges()
+	var scheme: String = "http"
+	for prefix: String in ["http://", "https://", "ws://", "wss://"]:
+		if text.to_lower().begins_with(prefix):
+			scheme = "https" if prefix.begins_with("https") or prefix.begins_with("wss") else "http"
+			text = text.substr(prefix.length())
+	while text.ends_with("/"):
+		text = text.substr(0, text.length() - 1)
+	if text == "" or text.contains("/") or text.contains(" ") or text.contains("@"):
+		return ""
+	var host: String = text
+	var port: int = DEFAULT_PORT
+	var colon: int = text.rfind(":")
+	if colon >= 0:
+		host = text.substr(0, colon)
+		var port_text: String = text.substr(colon + 1)
+		if not port_text.is_valid_int():
+			return ""
+		port = int(port_text)
+	if host == "" or port < 1 or port > 65535:
+		return ""
+	return "%s://%s:%d" % [scheme, host, port]
+
+
+## The short form shown in the field: "http://127.0.0.1:7420" becomes "127.0.0.1:7420".
+static func address_from_base_url(base_url: String) -> String:
+	var text: String = base_url.strip_edges()
+	if text.begins_with("http://"):
+		text = text.substr(7)
+	return text
+
+
+## A `tick_update` may carry a light view (only `founder`, `social`... changed). A full view has
+## `seasonId` (or the frame says `partial: false`) and replaces the state; a light one is merged
+## key by key into the previous state.
+static func merge_view(previous: Dictionary, incoming: Dictionary, partial_flag: Variant = null) -> Dictionary:
+	var partial: bool = bool(partial_flag) if partial_flag is bool else not incoming.has("seasonId")
+	if not partial or previous.is_empty():
+		return incoming
+	var merged: Dictionary = previous.duplicate()
+	for key: Variant in incoming:
+		merged[key] = incoming[key]
+	return merged

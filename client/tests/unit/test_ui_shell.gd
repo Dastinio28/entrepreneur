@@ -61,7 +61,7 @@ func test_dock_lists_the_nine_apps_and_switches() -> void:
 	var shell: ComputerUI = _shell(api)
 	api.state = UIFixture.state()
 	api.state_updated.emit(api.state)
-	assert_eq(shell.app_ids(), ["dashboard", "company", "product", "team", "market", "finance", "investors", "rankings", "seasons", "news"], "dock order")
+	assert_eq(shell.app_ids(), ["dashboard", "company", "product", "team", "market", "finance", "investors", "rankings", "seasons", "news", "social"], "dock order")
 	assert_eq(shell.current_app_id(), "dashboard", "starts on the dashboard")
 	shell.select_app("team", false)
 	assert_eq(shell.current_app_id(), "team", "team selected")
