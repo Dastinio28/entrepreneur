@@ -78,3 +78,35 @@ static func _segment(image: Image, a: Vector2i, b: Vector2i, color: Color) -> vo
 		var t: float = float(i) / maxf(1.0, float(steps))
 		var p: Vector2i = Vector2i(roundi(lerpf(a.x, b.x, t)), roundi(lerpf(a.y, b.y, t)))
 		image.fill_rect(Rect2i(p.x, p.y, 3, 3), color)
+
+
+## Abstract geometric print for framed wall art (flat colour fields, circles and bars in the
+## game palette). Deterministic per seed; `size` is the width, height is 3/4 of it.
+static func art_print(seed_value: int, size: int = 256) -> ImageTexture:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var width: int = size
+	var height: int = size * 3 / 4
+	var palettes: Array = [
+		[Color("#F2EBDD"), Color("#4C8DFF"), Color("#E8A33D"), Color("#2A2E35"), Color("#C46A49")],
+		[Color("#E9E4DC"), Color("#3F4B5F"), Color("#C46A49"), Color("#7CC6FE"), Color("#8EE3B0")],
+		[Color("#2A2E35"), Color("#F2EBDD"), Color("#E8A33D"), Color("#4C8DFF"), Color("#C46A49")],
+	]
+	var palette: Array = palettes[seed_value % palettes.size()]
+	var image: Image = Image.create(width, height, true, Image.FORMAT_RGB8)
+	image.fill(palette[0])
+	for i: int in range(5):
+		var color: Color = palette[1 + rng.randi() % 4]
+		var w: int = rng.randi_range(width / 6, width / 2)
+		var h: int = rng.randi_range(height / 6, height / 2)
+		image.fill_rect(Rect2i(rng.randi_range(0, width - w), rng.randi_range(0, height - h), w, h), color)
+	var cx: int = rng.randi_range(width / 4, width * 3 / 4)
+	var cy: int = rng.randi_range(height / 4, height * 3 / 4)
+	var radius: int = rng.randi_range(height / 8, height / 4)
+	var disc: Color = palette[1 + rng.randi() % 4]
+	for y: int in range(maxi(0, cy - radius), mini(height, cy + radius)):
+		for x: int in range(maxi(0, cx - radius), mini(width, cx + radius)):
+			if (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius:
+				image.set_pixel(x, y, disc)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)

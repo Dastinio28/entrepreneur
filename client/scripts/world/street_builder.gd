@@ -30,6 +30,7 @@ func build() -> void:
 	_far_side_row()
 	_skyline()
 	_trees_and_lamps()
+	_planting()
 	_parked_cars()
 	_traffic()
 	_pedestrians()
@@ -141,12 +142,18 @@ func _trees_and_lamps() -> void:
 		index += 1
 
 
+## Planters flanking the office door and along the facades.
+func _planting() -> void:
+	for planter_x: float in [1.3, 5.6, -3.0, -5.6, 9.5, 14.0, -12.0, -15.0]:
+		_put("city/suburban/planter", Vector3(planter_x, 0.0, FRONT_Z + 0.9), 0.0, {"scale": 3.2, "solid": true})
+
+
 func _parked_cars() -> void:
 	var curb_lane: float = ROAD_Z - 2.6
 	var cars: Array = [
 		["cars/sedan", -21.0, 90.0], ["cars/suv", -12.0, 270.0],
 		["cars/taxi", 12.5, 90.0], ["cars/hatchback-sports", 21.0, 270.0],
-		["cars/van", -4.0, 90.0], ["cars/delivery", -26.0, 270.0],
+		["cars/van", -9.0, 90.0], ["cars/delivery", -26.0, 270.0],
 	]
 	for car: Array in cars:
 		_put(str(car[0]), Vector3(float(car[1]), 0.0, curb_lane), float(car[2]), {"scale": CAR_SCALE, "solid": true})

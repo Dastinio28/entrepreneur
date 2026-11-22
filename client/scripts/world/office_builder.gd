@@ -10,6 +10,7 @@ const HALF_X: float = 4.0
 const HALF_Z: float = 3.0
 const WALL_HEIGHT: float = 2.58
 const DESK_Y: float = 0.77
+const FACADE: Color = Color("#2F4A6B")
 
 var root: Node3D
 ## Centre of the desk screens (world space): where the interaction prompt and camera look.
@@ -30,12 +31,14 @@ func _init(parent: Node3D) -> void:
 func build() -> void:
 	_shell()
 	_coping()
+	_sign()
 	_work_corner()
 	_shelving()
 	_books()
 	_lounge()
 	_entry_and_corners()
 	_whiteboard()
+	_wall_art()
 	_lighting()
 
 
@@ -71,8 +74,8 @@ func _shell() -> void:
 	floor_mesh.position = Vector3(0.0, 0.002, 0.0)
 	root.add_child(floor_mesh)
 	# Walls: finished faces lie on the room's boundary planes; thickness goes outside.
-	var wall_opts: Dictionary = {"anchor": "front", "solid": true}
-	var accent_wall: Dictionary = {"anchor": "front", "solid": true, "recolor": {"_defaultMat": Color("#3F4C60")}}
+	var wall_opts: Dictionary = {"anchor": "front", "solid": true, "recolor": {"metalDark": FACADE}}
+	var accent_wall: Dictionary = {"anchor": "front", "solid": true, "recolor": {"_defaultMat": Color("#3F4C60"), "metalDark": FACADE}}
 	for ix: int in range(4):
 		var x: float = -3.0 + 2.0 * ix
 		_put("furniture/wall", x, -HALF_Z, 0.0, 0.0, accent_wall if ix < 2 else wall_opts)
@@ -80,7 +83,7 @@ func _shell() -> void:
 			# The doorway piece keeps a 1 m opening: only the two jambs are solid.
 			var jamb: Array = [Vector3(0.5, WALL_HEIGHT, 0.18), Vector3(0.75, WALL_HEIGHT * 0.5, -0.09)]
 			var other_jamb: Array = [Vector3(0.5, WALL_HEIGHT, 0.18), Vector3(-0.75, WALL_HEIGHT * 0.5, -0.09)]
-			_put("furniture/wallDoorway", x, HALF_Z, 180.0, 0.0, {"anchor": "front", "colliders": [jamb, other_jamb]})
+			_put("furniture/wallDoorway", x, HALF_Z, 180.0, 0.0, {"anchor": "front", "colliders": [jamb, other_jamb], "recolor": {"metalDark": FACADE}})
 		else:
 			_put("furniture/wallWindow", x, HALF_Z, 180.0, 0.0, wall_opts)
 	_put("furniture/wall", -HALF_X, -2.0, 90.0, 0.0, wall_opts)
@@ -101,6 +104,23 @@ func _shell() -> void:
 			post.material_override = post_material
 			post.position = Vector3(sx * (HALF_X + 0.1), WALL_HEIGHT / 2.0, sz * (HALF_Z + 0.1))
 			root.add_child(post)
+
+
+## Name plate above the street windows: the studio's only bit of branding.
+func _sign() -> void:
+	var plate_material: StandardMaterial3D = StandardMaterial3D.new()
+	plate_material.albedo_color = Color("#161B22")
+	plate_material.roughness = 0.5
+	_box_mesh(Vector3(3.4, 0.36, 0.06), Vector3(-1.0, 2.28, HALF_Z + 0.21), plate_material)
+	var label: Label3D = Label3D.new()
+	label.text = "ENTREPRENEUR"
+	label.font_size = 96
+	label.pixel_size = 0.0036
+	label.modulate = Color("#E8EDF2")
+	label.outline_size = 0
+	label.shaded = false
+	label.position = Vector3(-1.0, 2.28, HALF_Z + 0.25)
+	root.add_child(label)
 
 
 func _coping() -> void:
@@ -126,6 +146,7 @@ func _work_corner() -> void:
 	_put("furniture/lampSquareTable", -2.45, -2.85, 20.0, DESK_Y)
 	_put("furniture/books", -1.1, -2.85, 12.0, DESK_Y)
 	_put("furniture/plantSmall2", -2.5, -2.4, 0.0, DESK_Y)
+	_put("furniture/rugRounded", -1.8, -1.75, 0.0, 0.0, {"recolor": {"carpet": Color("#6B7A90"), "carpetDarker": Color("#56647A")}})
 	_put("furniture/trashcan", -2.95, -2.7, 0.0, 0.0, {"solid": true})
 
 
@@ -268,6 +289,39 @@ func _box_mesh(size: Vector3, pos: Vector3, material: Material) -> MeshInstance3
 	mi.position = pos
 	root.add_child(mi)
 	return mi
+
+
+## Three framed abstract prints above the sofa and one above the armchair (flat quads, our own art).
+func _wall_art() -> void:
+	var frame_material: StandardMaterial3D = StandardMaterial3D.new()
+	frame_material.albedo_color = WorldPalette.CHARCOAL
+	frame_material.roughness = 0.5
+	var prints: Array = [
+		[Vector3(HALF_X - 0.03, 1.75, -0.35), 270.0, Vector2(0.9, 0.68), 0], [Vector3(HALF_X - 0.03, 1.75, 0.75), 270.0, Vector2(0.62, 0.46), 1],
+		[Vector3(-1.0, 1.85, -HALF_Z + 0.03), 0.0, Vector2(0.8, 0.6), 2],
+	]
+	for spec: Array in prints:
+		var size: Vector2 = spec[2]
+		var holder: Node3D = Node3D.new()
+		holder.position = spec[0]
+		holder.rotation_degrees.y = float(spec[1])
+		var frame: MeshInstance3D = MeshInstance3D.new()
+		var frame_mesh: BoxMesh = BoxMesh.new()
+		frame_mesh.size = Vector3(size.x + 0.08, size.y + 0.08, 0.04)
+		frame.mesh = frame_mesh
+		frame.material_override = frame_material
+		holder.add_child(frame)
+		var picture: MeshInstance3D = MeshInstance3D.new()
+		var quad: QuadMesh = QuadMesh.new()
+		quad.size = size
+		picture.mesh = quad
+		var picture_material: StandardMaterial3D = StandardMaterial3D.new()
+		picture_material.albedo_texture = ProceduralTextures.art_print(int(spec[3]))
+		picture_material.roughness = 0.6
+		picture.material_override = picture_material
+		picture.position.z = 0.021
+		holder.add_child(picture)
+		root.add_child(holder)
 
 
 func _lighting() -> void:
