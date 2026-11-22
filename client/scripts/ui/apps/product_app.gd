@@ -135,7 +135,8 @@ func _marketing_hint() -> String:
 @warning_ignore("integer_division")
 func _outsourcing_card(c: Dictionary) -> UIKit.Card:
 	var card: UIKit.Card = UIKit.card("Outsourced development", "Hire an agency to add development points every day.")
-	var budget: SpinBox = draft_spin("outsourced", 0, 20_000, int(c.get("outsourcedMonthlyCents", 0)) / 100, 100)
+	var cap_cents: int = int(UIViewModel.outsourcing_max(state).cents)
+	var budget: SpinBox = draft_spin("outsourced", 0, cap_cents / 100, int(c.get("outsourcedMonthlyCents", 0)) / 100, 100)
 	var row: HBoxContainer = UIKit.hbox(UITheme.S12)
 	row.add_child(UIKit.field("Agency budget per month", budget))
 	var apply: Button = UIKit.button("Set budget", "", "", func() -> void:
@@ -144,7 +145,13 @@ func _outsourcing_card(c: Dictionary) -> UIKit.Card:
 	apply.size_flags_vertical = Control.SIZE_SHRINK_END
 	row.add_child(apply)
 	card.body.add_child(row)
-	card.body.add_child(UIKit.label("Paid daily from company cash: €30 per development point up to €3,000 a month, €45 above. Days the company cannot pay are skipped.", "Faint", true))
+	var pricing: String = UIViewModel.outsourcing_pricing_text(state)
+	var note: String = "Paid daily from company cash"
+	if pricing != "":
+		note += ": " + pricing
+	if bool(UIViewModel.outsourcing_max(state).known):
+		note += ". Maximum budget %s a month" % UIKit.money(cap_cents)
+	card.body.add_child(UIKit.label(note + ". Days the company cannot pay are skipped.", "Faint", true))
 	return card
 
 

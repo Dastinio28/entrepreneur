@@ -2,7 +2,6 @@ class_name CompanyApp
 extends UIApp
 ## Company: found it, top up its capital, and read the cap table.
 
-const INCORPORATION_FEE_EUROS: int = 250
 const ROADMAP: Array = [
 	["building-skyscraper", "Found your company", "Name it and move part of your cash into it."],
 	["package", "Create a product", "Pick the segments you serve and a monthly price."],
@@ -58,9 +57,16 @@ func _found_card() -> UIKit.Card:
 	var name_field: VBoxContainer = UIKit.field("Company name", name_edit)
 	name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.body.add_child(name_field)
-	var max_euros: int = maxi(cash / 100, INCORPORATION_FEE_EUROS + 1)
-	var amount: SpinBox = draft_spin("found_amount", INCORPORATION_FEE_EUROS + 1, max_euros, mini(8_000, max_euros))
-	card.body.add_child(UIKit.field("Contribution", amount, "€%d of it pays the incorporation fee; the rest is working capital." % INCORPORATION_FEE_EUROS))
+	var fee: Dictionary = UIViewModel.incorporation_fee(state)
+	var floor_euros: int = ceili(int(UIViewModel.min_contribution(state).cents) / 100.0)
+	var max_euros: int = maxi(cash / 100, floor_euros)
+	var amount: SpinBox = draft_spin("found_amount", floor_euros, max_euros, clampi(8_000, floor_euros, max_euros))
+	var hint: String = ""
+	if bool(fee.known):
+		hint = "%s of it pays the incorporation fee; the rest is working capital." % UIKit.money(int(fee.cents))
+		if bool(UIViewModel.min_contribution(state).known):
+			hint += " Minimum contribution: %s." % UIKit.money(int(UIViewModel.min_contribution(state).cents))
+	card.body.add_child(UIKit.field("Contribution", amount, hint))
 	card.body.add_child(UIKit.button("Create company", "PrimaryButton", "rocket", func() -> void:
 		send({"type": "CREATE_COMPANY", "name": name_edit.text, "contributionCents": int(amount.value) * 100}, "Company created")
 		clear_draft("found_")))

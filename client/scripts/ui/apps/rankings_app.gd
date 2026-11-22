@@ -20,6 +20,9 @@ func _init() -> void:
 
 
 func _build() -> void:
+	var seat_line: String = UIViewModel.seats_text(state)
+	if seat_line != "":
+		add_child(_seats_banner(seat_line))
 	var rankings: Dictionary = state.get("rankings", {})
 	var overall: Array = rankings.get("overall", [])
 	if overall.is_empty():
@@ -32,6 +35,22 @@ func _build() -> void:
 	var archive: Array = state.get("archive", [])
 	if not archive.is_empty():
 		add_child(_archive_card(archive))
+
+
+func _seats_banner(text: String) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.theme_type_variation = "BannerInfo"
+	var row: HBoxContainer = UIKit.hbox(UITheme.S12)
+	panel.add_child(row)
+	var icon: TextureRect = UIIcons.rect("users", 22, UITheme.tone_color("info"))
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(icon)
+	var texts: VBoxContainer = UIKit.vbox(2)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.add_child(UIKit.label("Season seats", "Subheading"))
+	texts.add_child(UIKit.label(text, "Muted", true))
+	row.add_child(texts)
+	return panel
 
 
 func _overall_card(overall: Array) -> UIKit.Card:

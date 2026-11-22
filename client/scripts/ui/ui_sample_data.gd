@@ -83,6 +83,10 @@ static func rules() -> Dictionary:
 		},
 		"bankruptcy": {"insolvencyGraceDays": 30, "bankruptcyDays": 60},
 		"hiring": {"offerResolutionDays": 3},
+		"company": {"incorporationFeeCents": 25_000, "minCapitalCents": 100_000},
+		"loans": {"minPrincipalCents": 100_000, "maxPrincipalCents": 20_000_000, "termMonths": [12, 24, 36], "minRateBp": 600, "maxRateBp": 1400},
+		"outsourcing": {"maxMonthlyCents": 2_000_000, "tiers": [{"upToMonthlyBudgetCents": 300_000, "centsPerPoint": 3_000}, {"upToMonthlyBudgetCents": null, "centsPerPoint": 4_500}]},
+		"seats": {"registrationDays": 14},
 	}
 
 
@@ -131,6 +135,7 @@ static func seasonal_rows() -> Array:
 static func state_v2() -> Dictionary:
 	var s: Dictionary = state()
 	s["rules"] = rules()
+	s["seats"] = {"total": 8, "humans": 1, "ai": 7, "open": 0, "registrationEndsDay": 14}
 	s["notifications"] = notifications()
 	s["company"]["hireOffers"] = hire_offers()
 	s["company"]["history"] = history(14)
