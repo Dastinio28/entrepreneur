@@ -3,7 +3,10 @@ import { ACCOUNTS } from '../../shared/constants/accounts.ts';
 import { runAiAgents } from '../../server/src/ai/agent.ts';
 import { balanceOf, trialBalance } from '../../server/src/simulation/finance/ledger.ts';
 import { applyCommand, cashOf, companyById, createSeason, motivationTarget, outsourcedDaily, salaryBand, stepDay } from '../../server/src/simulation/season/engine.ts';
-import { deserializeSeason, serializeSeason } from '../../server/src/persistence/season-store.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { recoverSeason, SeasonStore } from '../../server/src/persistence/season-store.ts';
 import type { SeasonState } from '../../server/src/simulation/season/state.ts';
 
 function founded(): { s: SeasonState; companyId: string; productId: string } {
@@ -52,10 +55,18 @@ describe('outsourced development', () => {
     expect(balanceOf(s.ledger, companyId, ACCOUNTS.OUTSOURCED_DEVELOPMENT.code) % Math.floor(2_000_000 / 30)).toBe(0);
   });
 
-  it('survives a save/load round trip', () => {
+  it('survives a SQLite save/load round trip', async () => {
     const { s, companyId } = founded();
     applyCommand(s, 'h1', { type: 'SET_OUTSOURCED_DEV_BUDGET', monthlyBudgetCents: 150_000 });
-    const back = deserializeSeason(serializeSeason(s));
+    const dir = mkdtempSync(join(tmpdir(), 'entrepreneur-roundtrip-'));
+    const path = join(dir, 'o.sqlite');
+    const store = SeasonStore.create(path, s, {}, 1);
+    store.snapshot(s, 2);
+    await store.close();
+    const recovered = recoverSeason(path, 3)!;
+    const back = recovered.state;
+    await recovered.store.close();
+    rmSync(dir, { recursive: true, force: true });
     expect(companyById(back, companyId)!.outsourcedMonthlyCents).toBe(150_000);
   });
 

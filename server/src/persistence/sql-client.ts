@@ -14,7 +14,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import type { StatementSync } from 'node:sqlite';
 
 export type SqlParam = null | number | bigint | string | Uint8Array;
@@ -37,6 +37,8 @@ export interface SqlClient {
   /** Runs `fn` atomically; see the module comment for nesting rules. */
   transaction<T>(fn: () => T): T;
   inTransaction(): boolean;
+  /** Writes a consistent copy of the live database with the SQLite online backup API. */
+  backupTo(destination: string): Promise<void>;
   close(): void;
 }
 
@@ -51,10 +53,16 @@ export function openDatabase(path: string, options: OpenOptions = {}): SqlClient
   const db = new DatabaseSync(path);
   const busyTimeoutMs = options.busyTimeoutMs ?? 5000;
 
-  db.exec(`PRAGMA busy_timeout = ${Math.trunc(busyTimeoutMs)}`);
-  if (!inMemory) db.exec('PRAGMA journal_mode = WAL');
-  db.exec('PRAGMA synchronous = FULL');
-  db.exec('PRAGMA foreign_keys = ON');
+  try {
+    db.exec(`PRAGMA busy_timeout = ${Math.trunc(busyTimeoutMs)}`);
+    if (!inMemory) db.exec('PRAGMA journal_mode = WAL');
+    db.exec('PRAGMA synchronous = FULL');
+    db.exec('PRAGMA foreign_keys = ON');
+  } catch (error) {
+    // A file that is not a database fails on the first pragma; release the handle so it can be moved.
+    db.close();
+    throw error;
+  }
 
   const cache = new Map<string, StatementSync>();
   const prepare = (sql: string): StatementSync => {
@@ -112,6 +120,10 @@ export function openDatabase(path: string, options: OpenOptions = {}): SqlClient
       return result;
     },
     inTransaction: () => depth > 0,
+    backupTo: async (destination) => {
+      mkdirSync(dirname(destination), { recursive: true });
+      await backup(db, destination);
+    },
     close: () => {
       cache.clear();
       db.close();

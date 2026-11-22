@@ -1,0 +1,313 @@
+/**
+ * WebSocket gateway, protocol v1 (docs/MULTIPLAYER.md): `/v1/ws`.
+ *
+ * Flow: the client logs in over HTTP (`POST /login`), opens the socket and sends `hello` with the
+ * session token. The server answers `welcome` then a full `season_snapshot`, pushes a `tick_update`
+ * after every simulated day, and answers each `command` with exactly one `command_result`
+ * (idempotent on `commandId`). Frames are JSON text, validated with the zod schemas of
+ * `shared/schemas/protocol`; limits, heartbeats and "newest connection wins" follow the document.
+ */
+import type { IncomingMessage, Server } from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer } from 'ws';
+import type { RawData, WebSocket } from 'ws';
+import { COMMAND_TYPES } from '../../../shared/constants/command-types.ts';
+import { SEGMENT_IDS } from '../../../shared/constants/catalog-ids.ts';
+import { decodeClientFrame, PROTOCOL_LIMITS, PROTOCOL_VERSION } from '../../../shared/schemas/protocol/messages.ts';
+import type { ClientMessage, ProtocolErrorCode } from '../../../shared/schemas/protocol/messages.ts';
+import { TokenBucket } from './rate-limit.ts';
+import type { SeasonRuntime } from './season-runtime.ts';
+import type { Sessions } from './sessions.ts';
+import { buildView } from './view.ts';
+
+export const WS_PATH = '/v1/ws';
+export const SERVER_VERSION = '0.1.0';
+
+/** WebSocket close codes used by the gateway (4000-4999 are application codes). */
+export const CLOSE = {
+  normal: 1000,
+  restarting: 1012,
+  policy: 1008,
+  tooLarge: 1009,
+  badData: 1003,
+  notAuthenticated: 4401,
+  silent: 4408,
+  replaced: 4409,
+  seasonRolled: 4410,
+} as const;
+
+export interface GatewayClock {
+  /** Real milliseconds per game day (0 = manual clock). */
+  readonly msPerDay: number;
+  /** Epoch ms at which game day 0 of the current season began. */
+  readonly startedAtMs: number;
+}
+
+interface Connection {
+  readonly ws: WebSocket;
+  readonly bucket: TokenBucket;
+  outSeq: number;
+  inSeq: number;
+  participantId: string | undefined;
+  lastActivityMs: number;
+  abuse: number;
+  helloTimer: NodeJS.Timeout | undefined;
+}
+
+export interface GatewayOptions {
+  readonly runtime: () => SeasonRuntime;
+  readonly sessions: Sessions;
+  readonly clock: () => GatewayClock;
+  readonly now?: () => number;
+}
+
+/** Calendar of the 30-day game month, 12 months a year. */
+export function gameDate(day: number): { year: number; month: number; day: number; hour: number } {
+  return { year: Math.floor(day / 360) + 1, month: Math.floor((day % 360) / 30) + 1, day: (day % 30) + 1, hour: 0 };
+}
+
+export class WsGateway {
+  private readonly options: GatewayOptions;
+  private readonly now: () => number;
+  private readonly wss = new WebSocketServer({ noServer: true, maxPayload: PROTOCOL_LIMITS.maxServerFrameBytes, perMessageDeflate: false });
+  private readonly connections = new Set<Connection>();
+  private readonly commandBuckets = new Map<string, TokenBucket>();
+  private heartbeat: NodeJS.Timeout | undefined;
+
+  constructor(options: GatewayOptions) {
+    this.options = options;
+    this.now = options.now ?? Date.now;
+  }
+
+  /** Routes HTTP upgrade requests for `/v1/ws` to this gateway. */
+  attach(http: Server): void {
+    http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+      const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+      if (path !== WS_PATH) {
+        socket.destroy();
+        return;
+      }
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws));
+    });
+    this.heartbeat = setInterval(() => this.sweepSilent(), 5_000);
+    this.heartbeat.unref();
+  }
+
+  connectionCount(): number {
+    return this.connections.size;
+  }
+
+  private accept(ws: WebSocket): void {
+    const conn: Connection = {
+      ws,
+      bucket: new TokenBucket(PROTOCOL_LIMITS.connectionBurst, PROTOCOL_LIMITS.connectionPerSecond, this.now),
+      outSeq: 0,
+      inSeq: 0,
+      participantId: undefined,
+      lastActivityMs: this.now(),
+      abuse: 0,
+      helloTimer: undefined,
+    };
+    this.connections.add(conn);
+    conn.helloTimer = setTimeout(() => {
+      if (conn.participantId === undefined) this.fail(conn, 'NOT_AUTHENTICATED', 'hello was not received in time', CLOSE.notAuthenticated);
+    }, PROTOCOL_LIMITS.helloTimeoutMs);
+    ws.on('message', (data, isBinary) => this.onFrame(conn, data, isBinary));
+    ws.on('close', () => this.drop(conn));
+    ws.on('error', () => this.drop(conn));
+  }
+
+  private drop(conn: Connection): void {
+    if (!this.connections.delete(conn)) return;
+    if (conn.helloTimer) clearTimeout(conn.helloTimer);
+    const pid = conn.participantId;
+    if (pid === undefined) return;
+    const stillOnline = [...this.connections].some((c) => c.participantId === pid);
+    const participant = this.options.runtime().season.participants.find((p) => p.id === pid);
+    if (participant && !stillOnline) participant.connected = false;
+  }
+
+  private sweepSilent(): void {
+    const limit = this.now() - PROTOCOL_LIMITS.silenceTimeoutMs;
+    for (const c of this.connections) if (c.lastActivityMs < limit) this.fail(c, 'MALFORMED_MESSAGE', 'Connection silent for too long', CLOSE.silent);
+  }
+
+  // ------------------------------------------------------------------ sending
+  private send(conn: Connection, type: string, payload: Record<string, unknown>): void {
+    if (conn.ws.readyState !== 1) return;
+    conn.outSeq += 1;
+    const text = JSON.stringify({ v: PROTOCOL_VERSION, type, seq: conn.outSeq, payload });
+    if (text.length > PROTOCOL_LIMITS.maxServerFrameBytes) {
+      conn.outSeq += 1;
+      conn.ws.send(JSON.stringify({ v: PROTOCOL_VERSION, type: 'error', seq: conn.outSeq, payload: { code: 'INTERNAL_ERROR', message: 'Frame too large' } }));
+      return;
+    }
+    conn.ws.send(text);
+  }
+
+  private sendError(conn: Connection, code: ProtocolErrorCode, message: string, refSeq?: number): void {
+    this.send(conn, 'error', { code, message, ...(refSeq === undefined ? {} : { refSeq }) });
+  }
+
+  private fail(conn: Connection, code: ProtocolErrorCode, message: string, closeCode: number): void {
+    this.sendError(conn, code, message);
+    conn.ws.close(closeCode, code);
+  }
+
+  private viewOf(participantId: string): unknown {
+    const runtime = this.options.runtime();
+    return buildView(runtime.season, participantId, (id) => runtime.displayName(id), runtime.archivedSeasons());
+  }
+
+  private timing(): Record<string, unknown> {
+    const runtime = this.options.runtime();
+    return { tick: runtime.season.day * 24, gameDate: gameDate(runtime.season.day), serverTimeMs: this.now() };
+  }
+
+  private sendSnapshot(conn: Connection): void {
+    const runtime = this.options.runtime();
+    const season = runtime.season;
+    const clock = this.options.clock();
+    this.send(conn, 'season_snapshot', {
+      season: {
+        id: season.seasonId,
+        name: season.seasonId,
+        presetId: 'standard',
+        status: season.status,
+        startTick: 0,
+        endTick: season.endDay * 24,
+        startedAtMs: clock.startedAtMs,
+        msPerTick: clock.msPerDay / 24,
+      },
+      ...this.timing(),
+      view: this.viewOf(conn.participantId as string),
+    });
+  }
+
+  private sendUpdate(conn: Connection): void {
+    this.send(conn, 'tick_update', { ...this.timing(), view: this.viewOf(conn.participantId as string) });
+  }
+
+  /** Pushes the new day to every authenticated connection. */
+  broadcastStep(): void {
+    for (const c of this.connections) if (c.participantId !== undefined) this.sendUpdate(c);
+  }
+
+  /** A season ended and the next one started: tell everyone, then close so clients log in again. */
+  seasonRolled(endedSeasonId: string): void {
+    const runtime = this.options.runtime();
+    for (const c of [...this.connections]) {
+      if (c.participantId !== undefined) {
+        this.send(c, 'season_status', { seasonId: endedSeasonId, status: 'archived', reason: 'season_ended', participantCount: runtime.season.participants.length, nextSeasonId: runtime.season.seasonId });
+      }
+      c.ws.close(CLOSE.seasonRolled, 'season_ended');
+    }
+  }
+
+  /** Planned restart: error `SERVER_RESTARTING`, then close every socket. */
+  async shutdown(): Promise<void> {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    for (const c of [...this.connections]) {
+      this.sendError(c, 'SERVER_RESTARTING', 'The server is restarting; reconnect shortly');
+      c.ws.close(CLOSE.restarting, 'SERVER_RESTARTING');
+    }
+    await new Promise<void>((resolve) => this.wss.close(() => resolve()));
+    for (const c of this.connections) c.ws.terminate();
+    this.connections.clear();
+  }
+
+  // ------------------------------------------------------------------ receiving
+  private onFrame(conn: Connection, data: RawData, isBinary: boolean): void {
+    conn.lastActivityMs = this.now();
+    if (isBinary) return this.fail(conn, 'MALFORMED_MESSAGE', 'Binary frames are not accepted', CLOSE.badData);
+    const raw = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
+    if (raw.length > PROTOCOL_LIMITS.maxClientFrameBytes) return this.fail(conn, 'MESSAGE_TOO_LARGE', 'Frame exceeds 16 KB', CLOSE.tooLarge);
+    if (!conn.bucket.take()) {
+      conn.abuse += 1;
+      if (conn.abuse >= 20) return this.fail(conn, 'RATE_LIMITED', 'Too many messages', CLOSE.policy);
+      return this.sendError(conn, 'RATE_LIMITED', 'Too many messages');
+    }
+    const decoded = decodeClientFrame(raw.toString('utf8'));
+    if (!decoded.ok) {
+      if (decoded.code === 'UNSUPPORTED_VERSION') return this.fail(conn, decoded.code, decoded.message, CLOSE.policy);
+      conn.abuse += 1;
+      if (conn.abuse >= 20) return this.fail(conn, 'MALFORMED_MESSAGE', 'Too many invalid frames', CLOSE.policy);
+      return this.sendError(conn, decoded.code, decoded.message, decoded.seq);
+    }
+    const message = decoded.message;
+    if (message.seq <= conn.inSeq) return this.sendError(conn, 'MALFORMED_MESSAGE', 'Sequence number did not increase', message.seq);
+    conn.inSeq = message.seq;
+    if (conn.participantId === undefined) {
+      if (message.type !== 'hello') return this.fail(conn, 'NOT_AUTHENTICATED', 'Send hello first', CLOSE.notAuthenticated);
+      return this.onHello(conn, message);
+    }
+    this.onMessage(conn, message);
+  }
+
+  private onHello(conn: Connection, message: Extract<ClientMessage, { type: 'hello' }>): void {
+    const participantId = this.options.sessions.participantOf(message.payload.sessionToken);
+    if (participantId === undefined) return this.fail(conn, 'NOT_AUTHENTICATED', 'Session token is not valid; log in again', CLOSE.notAuthenticated);
+    // Newest connection wins: an older connection of the same seat is replaced.
+    for (const other of this.connections) {
+      if (other !== conn && other.participantId === participantId) this.fail(other, 'SESSION_REPLACED', 'A newer connection took over this seat', CLOSE.replaced);
+    }
+    conn.participantId = participantId;
+    if (conn.helloTimer) clearTimeout(conn.helloTimer);
+    const runtime = this.options.runtime();
+    const participant = runtime.season.participants.find((p) => p.id === participantId);
+    if (participant) participant.connected = true;
+    this.send(conn, 'welcome', {
+      userId: participantId,
+      displayName: runtime.displayName(participantId) ?? participantId,
+      serverVersion: SERVER_VERSION,
+      protocol: PROTOCOL_VERSION,
+      serverTimeMs: this.now(),
+      catalog: { segments: SEGMENT_IDS, commandTypes: COMMAND_TYPES, limits: PROTOCOL_LIMITS },
+      seasons: [{ id: runtime.season.seasonId, status: runtime.season.status }],
+      participation: { seasonId: runtime.season.seasonId, participantId },
+    });
+    this.sendSnapshot(conn);
+  }
+
+  private onMessage(conn: Connection, message: ClientMessage): void {
+    const runtime = this.options.runtime();
+    switch (message.type) {
+      case 'hello':
+        return this.sendError(conn, 'MALFORMED_MESSAGE', 'Already authenticated', message.seq);
+      case 'ping':
+        return this.send(conn, 'pong', { clientTime: message.payload.clientTime, serverTimeMs: this.now() });
+      case 'join_season':
+      case 'resync':
+        if (message.payload.seasonId !== runtime.season.seasonId) return this.sendError(conn, 'SEASON_NOT_FOUND', 'Unknown season', message.seq);
+        return this.sendSnapshot(conn);
+      case 'command':
+        return this.onCommand(conn, message);
+    }
+  }
+
+  private onCommand(conn: Connection, message: Extract<ClientMessage, { type: 'command' }>): void {
+    const pid = conn.participantId as string;
+    let bucket = this.commandBuckets.get(pid);
+    if (bucket === undefined) {
+      bucket = new TokenBucket(PROTOCOL_LIMITS.commandBurst, PROTOCOL_LIMITS.commandPerSecond, this.now);
+      this.commandBuckets.set(pid, bucket);
+    }
+    const { commandId, type, payload } = message.payload;
+    if (!bucket.take()) {
+      return this.send(conn, 'command_result', { commandId, status: 'rejected', ok: false, code: 'RATE_LIMITED', message: 'Too many commands', appliedAfterTick: null, sequence: null });
+    }
+    const outcome = this.options.runtime().submitCommand(pid, commandId, { ...payload, type });
+    const r = outcome.result;
+    this.send(conn, 'command_result', {
+      commandId,
+      status: outcome.status,
+      ok: r.ok,
+      code: r.ok ? 'OK' : r.code,
+      message: r.ok ? '' : r.message,
+      ...(r.ok && r.id !== undefined ? { id: r.id } : {}),
+      appliedAfterTick: outcome.appliedAfterTick,
+      sequence: outcome.sequence,
+    });
+    this.sendUpdate(conn);
+  }
+}
