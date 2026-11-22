@@ -118,7 +118,8 @@ func _chart_card(title: String, key: String, color: Color, fmt: Callable, money:
 
 
 func _leaderboard_card() -> UIKit.Card:
-	var card: UIKit.Card = UIKit.card("Leaderboard", "Top of the season ranking")
+	var seat_line: String = UIViewModel.seats_text(state)
+	var card: UIKit.Card = UIKit.card("Leaderboard", seat_line if seat_line != "" else "Top of the season ranking")
 	card.header.add_child(UIKit.button("Rankings", "GhostButton", "chevron-right", func() -> void: go("rankings")))
 	var overall: Array = state.get("rankings", {}).get("overall", [])
 	if overall.is_empty():

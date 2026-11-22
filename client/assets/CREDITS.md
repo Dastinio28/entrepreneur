@@ -50,3 +50,5 @@ Notes
 - The Tabler SVGs were copied unchanged except that the `currentColor` stroke was replaced by white
   (`#FFFFFF`) and the metadata comment header was removed, so the UI can tint them through theme icon colours.
 - Tabular numerals come from the Inter `tnum` OpenType feature (enabled in `themes/entrepreneur_os.tres`).
+
+The UI and footstep clips are loudness-normalised copies of the Kenney originals (gain and peak limiting only, re-encoded to Ogg Vorbis); see `audio/LEVELS.md`.

@@ -102,8 +102,28 @@ func _distress_card(c: Dictionary, delays: Dictionary) -> UIKit.Card:
 	return card
 
 
+## Loan terms for the card header, built only from what the server published.
+func _loan_subtitle(lr: Dictionary) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	if bool(lr.has_min) and bool(lr.has_max):
+		parts.append("%s to %s" % [UIKit.money(int(lr.minCents)), UIKit.money(int(lr.maxCents))])
+	elif bool(lr.has_max):
+		parts.append("Up to %s" % UIKit.money(int(lr.maxCents)))
+	var terms: Array = lr.terms
+	if not terms.is_empty():
+		var shown: PackedStringArray = PackedStringArray()
+		for t: Variant in terms:
+			shown.append(str(int(t)))
+		parts.append("%s months" % " / ".join(shown))
+	if str(lr.rate_text) != "":
+		parts.append(str(lr.rate_text))
+	return ", ".join(parts) if not parts.is_empty() else "Borrow against your recurring revenue; the bank sets the terms per offer"
+
+
+@warning_ignore("integer_division")
 func _loans_card(c: Dictionary) -> UIKit.Card:
-	var card: UIKit.Card = UIKit.card("Bank loans", "Up to 6 months of MRR, repaid over 24 months at 8% a year")
+	var lr: Dictionary = UIViewModel.loan_rules(state)
+	var card: UIKit.Card = UIKit.card("Bank loans", _loan_subtitle(lr))
 	var loans: Array = c.get("loans", [])
 	if loans.is_empty():
 		card.body.add_child(UIKit.label("No loan outstanding.", "Muted"))
@@ -115,7 +135,9 @@ func _loans_card(c: Dictionary) -> UIKit.Card:
 		row.add_child(UIKit.bar(int(loan.get("monthsPaid", 0)), maxi(int(loan.get("termMonths", 24)), 1), "good", -1.0, 6))
 		card.body.add_child(row)
 	var form: HBoxContainer = UIKit.hbox(UITheme.S12)
-	var amount: SpinBox = draft_spin("loan_amount", 1_000, 200_000, 5_000, 500)
+	var lo: int = ceili(int(lr.minCents) / 100.0)
+	var hi: int = maxi(int(lr.maxCents) / 100, lo)
+	var amount: SpinBox = draft_spin("loan_amount", lo, hi, clampi(5_000, lo, hi), 500)
 	form.add_child(UIKit.field("Borrow", amount))
 	var borrow: Button = UIKit.button("Request loan", "PrimaryButton", "cash", func() -> void:
 		send({"type": "REQUEST_LOAN", "amountCents": int(amount.value) * 100}, "Loan requested")

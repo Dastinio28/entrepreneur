@@ -6,6 +6,7 @@ extends AnimatableBody3D
 const WALK_ANIMATION_SPEED: float = CharacterRig.WALK_SPEED
 
 var rig: CharacterRig
+var footsteps: FootstepEmitter
 var walk_speed: float = 0.0
 var _from: Vector3
 var _to: Vector3
@@ -30,6 +31,12 @@ func setup(variant: String, from: Vector3, to: Vector3, speed: float, idle_yaw_d
 	rig = CharacterRig.new(variant)
 	rig.rotation.y = deg_to_rad(idle_yaw_deg)
 	add_child(rig)
+	# Other people's steps are 3D: heard from the pavement, fading with distance, never the lead sound.
+	footsteps = FootstepEmitter.new()
+	footsteps.name = "Footsteps"
+	footsteps.rig = rig
+	footsteps.positional = true
+	add_child(footsteps)
 
 
 ## Next position when moving from `current` toward `target` at `speed` for `delta` seconds;
@@ -61,3 +68,4 @@ func _physics_process(delta: float) -> void:
 	position = result[0]
 	if bool(result[1]):
 		_heading_to = not _heading_to
+	footsteps.update(delta, WALK_ANIMATION_SPEED, true, global_position if is_inside_tree() else position)

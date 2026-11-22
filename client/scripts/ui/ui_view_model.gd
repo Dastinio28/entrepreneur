@@ -11,6 +11,10 @@ const FALLBACK_MAX_PRICE_CENTS: int = 200_000
 const FALLBACK_MAX_MARKETING_CENTS: int = 500_000
 const FALLBACK_SALARY_MIN_CENTS: int = 50_000
 const FALLBACK_SALARY_MAX_CENTS: int = 2_000_000
+const FALLBACK_INCORPORATION_FEE_CENTS: int = 25_000
+const FALLBACK_LOAN_MIN_CENTS: int = 100_000
+const FALLBACK_LOAN_MAX_CENTS: int = 20_000_000
+const FALLBACK_OUTSOURCED_MAX_CENTS: int = 2_000_000
 const FALLBACK_INSOLVENCY_DAYS: int = 30
 const FALLBACK_BANKRUPTCY_DAYS: int = 60
 const LOW_RUNWAY_MONTHS: float = 3.0
@@ -95,6 +99,131 @@ static func offer_resolution_days(state: Dictionary) -> int:
 	if h is Dictionary and ((h as Dictionary).get("offerResolutionDays") is float or (h as Dictionary).get("offerResolutionDays") is int):
 		return int((h as Dictionary).offerResolutionDays)
 	return -1
+
+
+## A nested rules block (`company`, `loans`, `outsourcing`, `seats`), or {} when the view lacks it.
+static func rule_block(state: Dictionary, key: String) -> Dictionary:
+	var b: Variant = rules(state).get(key)
+	return b if b is Dictionary else {}
+
+
+static func _num(d: Dictionary, key: String) -> bool:
+	var v: Variant = d.get(key)
+	return v is float or v is int
+
+
+## Incorporation fee in cents from `rules.company`; `known` is false when the server sent none
+## (the fallback then only sizes the input, it is never displayed).
+static func incorporation_fee(state: Dictionary) -> Dictionary:
+	var c: Dictionary = rule_block(state, "company")
+	if _num(c, "incorporationFeeCents"):
+		return {"cents": int(c.incorporationFeeCents), "known": true}
+	return {"cents": FALLBACK_INCORPORATION_FEE_CENTS, "known": false}
+
+
+## Smallest contribution accepted when founding: `rules.company.minCapitalCents` (total contribution)
+## or just above the fee. `known` mirrors the server sending the value.
+static func min_contribution(state: Dictionary) -> Dictionary:
+	var c: Dictionary = rule_block(state, "company")
+	var fee: int = int(incorporation_fee(state).cents)
+	if _num(c, "minCapitalCents"):
+		return {"cents": maxi(int(c.minCapitalCents), fee + 1), "known": true}
+	return {"cents": fee + 1, "known": false}
+
+
+## {minCents, maxCents, terms: Array[int], rate_text: String, known: bool} for bank loans.
+## `rate_text` is empty unless the server published a rate; the text is built only from sent values.
+static func loan_rules(state: Dictionary) -> Dictionary:
+	var l: Dictionary = rule_block(state, "loans")
+	var out: Dictionary = {"minCents": FALLBACK_LOAN_MIN_CENTS, "maxCents": FALLBACK_LOAN_MAX_CENTS, "terms": [], "rate_text": "", "known": not l.is_empty(), "has_min": false, "has_max": false}
+	if _num(l, "minPrincipalCents"):
+		out["minCents"] = int(l.minPrincipalCents)
+		out["has_min"] = true
+	if _num(l, "maxPrincipalCents"):
+		out["maxCents"] = int(l.maxPrincipalCents)
+		out["has_max"] = true
+	var terms: Variant = l.get("termMonths")
+	if terms is Array:
+		for t: Variant in terms:
+			if t is float or t is int:
+				out["terms"].append(int(t))
+	elif terms is float or terms is int:
+		out["terms"].append(int(terms))
+	if _num(l, "annualRateBp"):
+		out["rate_text"] = "%s a year" % UIKit.percent_bp(int(l.annualRateBp))
+	else:
+		var lo: Variant = l.get("minRateBp")
+		var hi: Variant = l.get("maxRateBp")
+		if (lo is float or lo is int) and (hi is float or hi is int):
+			out["rate_text"] = "%s to %s a year depending on risk" % [UIKit.percent_bp(int(lo)), UIKit.percent_bp(int(hi))]
+		elif l.get("annualRateBp") is Dictionary:
+			var r: Dictionary = l.annualRateBp
+			if _num(r, "min") and _num(r, "max"):
+				out["rate_text"] = "%s to %s a year depending on risk" % [UIKit.percent_bp(int(r.min)), UIKit.percent_bp(int(r.max))]
+	return out
+
+
+## Maximum agency budget per month: `rules.outsourcing.maxMonthlyCents`, else the older flat key.
+static func outsourcing_max(state: Dictionary) -> Dictionary:
+	var o: Dictionary = rule_block(state, "outsourcing")
+	if _num(o, "maxMonthlyCents"):
+		return {"cents": int(o.maxMonthlyCents), "known": true}
+	if has_rule(state, "maxOutsourcedMonthlyCents"):
+		return {"cents": rule_int(state, "maxOutsourcedMonthlyCents", 0), "known": true}
+	return {"cents": FALLBACK_OUTSOURCED_MAX_CENTS, "known": false}
+
+
+## One sentence on how the agency is paid, built only from the published price tiers; "" when none.
+static func outsourcing_pricing_text(state: Dictionary) -> String:
+	var tiers: Variant = rule_block(state, "outsourcing").get("tiers")
+	if not (tiers is Array) or (tiers as Array).is_empty():
+		return ""
+	var parts: PackedStringArray = PackedStringArray()
+	for i: int in range((tiers as Array).size()):
+		var t: Variant = (tiers as Array)[i]
+		if not (t is Dictionary) or not _num(t, "centsPerPoint"):
+			return ""
+		var price: String = UIKit.money(int(t.centsPerPoint))
+		var bound: Variant = t.get("upToPoints")
+		var bound_budget: Variant = t.get("upToMonthlyBudgetCents")
+		if bound is float or bound is int:
+			parts.append("%s per development point up to %s points" % [price, UIKit.count(int(bound))])
+		elif bound_budget is float or bound_budget is int:
+			parts.append("%s per development point up to %s a month" % [price, UIKit.money(int(bound_budget))])
+		elif i == 0:
+			parts.append("%s per development point" % price)
+		else:
+			parts.append("%s per point above that" % price)
+	return ", ".join(parts)
+
+
+## {total, humans, ai, open, registrationEndsDay} from `rules.seats` or the view's `seats`; {} when absent.
+static func seats(state: Dictionary) -> Dictionary:
+	var s: Variant = state.get("seats")
+	if not (s is Dictionary):
+		s = rule_block(state, "seats")
+	if not (s is Dictionary) or not _num(s, "total"):
+		return {}
+	var d: Dictionary = s
+	return {"total": int(d.total), "humans": int(d.get("humans", 0)), "ai": int(d.get("ai", 0)), "open": int(d.get("open", 0)),
+		"registrationEndsDay": int(d.get("registrationEndsDay", 0)) if _num(d, "registrationEndsDay") else -1}
+
+
+## "8 companies · 1 human · 7 AI · registration closes day 14" (or "registration closed"); "" when unknown.
+static func seats_text(state: Dictionary) -> String:
+	var s: Dictionary = seats(state)
+	if s.is_empty():
+		return ""
+	var parts: PackedStringArray = PackedStringArray()
+	parts.append("%d %s" % [s.total, "company" if s.total == 1 else "companies"])
+	parts.append("%d %s" % [s.humans, "human" if s.humans == 1 else "humans"])
+	parts.append("%d AI" % s.ai)
+	if int(s.open) > 0:
+		parts.append("%d open" % s.open)
+	var ends: int = int(s.registrationEndsDay)
+	if ends >= 0:
+		parts.append("registration closes day %d" % ends if int(state.get("day", 0)) < ends else "registration closed")
+	return " · ".join(parts)
 
 
 ## The player's company dictionary, or an empty dictionary before one is founded.

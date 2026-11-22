@@ -6,7 +6,8 @@ extends Control
 ## PREVIEW_SETTINGS=1 (open the pause menu on top),
 ## PREVIEW_PRESS (text of a button to press 1.5 s after the view loads, to check commands end to end),
 ## PREVIEW_FIXTURE (`running` or `ended`: show a sample season instead of a server's view),
-## PREVIEW_NOTIFICATIONS=1 (push a live notification and open the notification centre).
+## PREVIEW_NOTIFICATIONS=1 (push a live notification and open the notification centre),
+## PREVIEW_DAY (override the fixture's current day, e.g. 6 to see the seat registration window open).
 
 var api: ApiClient
 var computer: ComputerUI
@@ -56,6 +57,8 @@ func _press(text: String) -> void:
 ## Feeds a sample season through the same signal a server view arrives on.
 func _load_fixture(kind: String) -> void:
 	api.state = UISampleData.ended_state() if kind == "ended" else UISampleData.state_v2()
+	if OS.get_environment("PREVIEW_DAY") != "":
+		api.state["day"] = int(OS.get_environment("PREVIEW_DAY"))
 	api.online = true
 	api.state_updated.emit(api.state)
 	api.connection_changed.emit(true, "Sample data")
