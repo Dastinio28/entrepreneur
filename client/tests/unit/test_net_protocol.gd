@@ -72,6 +72,48 @@ func test_result_mapping_keeps_the_shape_the_ui_expects() -> void:
 	assert_eq(bare["message"], "Refused (RATE_LIMITED)", "fallback message")
 
 
+func test_result_passes_the_whole_contract_through() -> void:
+	var out: Dictionary = NetProtocol.result_from({
+		"commandId": "c1", "type": "CREATE_PRODUCT", "status": "accepted", "ok": true, "code": "OK",
+		"message": "Product created.", "targetId": "product_9", "id": "product_9", "sequence": 3.0, "appliedAfterTick": 48.0,
+	})
+	assert_eq(out["type"], "CREATE_PRODUCT", "type")
+	assert_eq(out["targetId"], "product_9", "targetId")
+	assert_eq(out["message"], "Product created.", "message")
+	assert_eq(out["appliedAfterTick"], 48, "unknown fields pass through, whole floats as ints")
+	var refused: Dictionary = NetProtocol.result_from({
+		"commandId": "c2", "type": "SET_PRODUCT_PRICE", "ok": false, "code": "PRICE_RANGE", "message": "Price out of range",
+		"error": {"code": "PRICE_RANGE", "message": "Price out of range"},
+	})
+	assert_eq(refused["error"]["code"], "PRICE_RANGE", "error object kept")
+	assert_false(refused.has("targetId"), "no targetId when none was sent")
+
+
+func test_local_failure_has_the_server_shape() -> void:
+	var out: Dictionary = NetProtocol.local_failure("OFFLINE", "Not connected to the server", {"type": "LAUNCH_PRODUCT", "productId": "p"}, "cmd-1")
+	assert_false(out["ok"], "refused")
+	assert_eq(out["type"], "LAUNCH_PRODUCT", "type")
+	assert_eq(out["commandId"], "cmd-1", "command id")
+	assert_eq(out["error"]["code"], "OFFLINE", "error object")
+
+
+func test_fresh_notifications_dedupe_by_id_and_order_oldest_first() -> void:
+	var seen: Dictionary = {}
+	var view_list: Array = [
+		{"id": "notif_9", "day": 5, "kind": "event", "severity": "info", "title": "C", "body": ""},
+		{"id": "notif_7", "day": 4, "kind": "event", "severity": "info", "title": "B", "body": ""},
+		{"id": "notif_3", "day": 2, "kind": "event", "severity": "info", "title": "A", "body": ""},
+	]
+	var fresh: Array[Dictionary] = NetProtocol.fresh_notifications(seen, view_list)
+	assert_eq(fresh.map(func(n: Dictionary) -> String: return n["id"]), ["notif_3", "notif_7", "notif_9"], "oldest first")
+	assert_eq(NetProtocol.fresh_notifications(seen, view_list).size(), 0, "nothing new the second time")
+	var pushed: Array[Dictionary] = NetProtocol.fresh_notifications(seen, [{"id": "notif_10", "day": 6.0, "title": "D"}])
+	assert_eq(pushed.size(), 1, "a new id is announced")
+	assert_eq(pushed[0]["day"], 6, "numbers normalized")
+	assert_eq(NetProtocol.fresh_notifications(seen, null).size(), 0, "a missing list is fine")
+	assert_eq(NetProtocol.fresh_notifications(seen, [{"title": "no id"}]).size(), 0, "entries without id are ignored")
+
+
 func test_command_ids_are_unique_and_well_formed() -> void:
 	var a: String = NetProtocol.new_command_id()
 	var b: String = NetProtocol.new_command_id()
