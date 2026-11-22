@@ -247,3 +247,6 @@ Licence terms are re-checked at import time for each asset pack; the licence fil
 | Q3 | Late join | Not allowed once the season is running (MVP) |
 | Q4 | Seeing other players in 3D | Not in the MVP; the 3D world is client-local |
 | Q5 | Season length | `standard`: 24 game months over 30 real days; `blitz` for short play; revisit after playtests |
+
+## 16. Round 4 — the living city (2026-11-22)
+One game day lasts 5 real minutes; the founder lives in a six-district city and must balance energy, physical health and mental health. Sleeping at night restores energy but the company works at reduced productivity; sport, the park and cafés restore the bars, overwork leads to exhaustion. Other founders, human or AI, are met in the street: talk, emotes, chat, friendship and rivalry from −100 to +100. Relations have concrete effects: partnerships, loans between founders, poaching employees, smear campaigns and price wars, each with a counter-move. Rules: ECONOMY_RULES §32–33, protocol: MULTIPLAYER §13–14.

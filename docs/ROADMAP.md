@@ -219,3 +219,13 @@ Known gaps: AI never hits a cash crunch (runway floor), scripted top player ≈ 
 
 Remaining: listening test by ear; password reset and email verification (needs a mail service);
 1 % low FPS ≈ 40 on the iGPU (average 67–75).
+
+## Round 4 — 2026-11-22 (living city, founders who meet)
+- **Time:** 1 game day = 5 real minutes (`ENTREPRENEUR_MS_PER_DAY`, default 300 000), hourly server tick (12.5 s), economy step on the last hour; night 22:00–06:00; day/night cycle in the world driven by the server clock.
+- **Founder needs:** energy, physical and mental health on the server (data/world/founder_needs.json); sleeping in bed restores energy but lowers company productivity; gym, park and café effects; exhaustion; HUD bars and productivity line.
+- **Shared world:** presence (100 ms), taxis between six districts, local chat (20 m) and private chat, emotes, block/mute; AI founders walk the city as NPCs with daily routines.
+- **Relations −100..+100:** friend requests, rivalry, peace; partnership (co-marketing, referral), loans between founders in the ledger, poaching with retention bonus, smear campaign with PR response, price war (countered by a price war back or peace).
+- **Computer:** Social app (relations, partnerships, loans, hostile actions, feed) and founder health on the dashboard.
+- **City:** six districts (Tech Campus, Downtown, Business District, Park & Sports, Residential, Industrial & Data), homes with bed, places, taxi stands (data/world/city_layout.json).
+- Checks: 329 server + 268 client tests; real run with two clients on a local server (each sees the other and five AI founders in presence).
+- Open: dedicated price-war parry message; frame-rate measurement of the city on the iGPU; online hosting (owner decision).
