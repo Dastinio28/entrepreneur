@@ -44,6 +44,8 @@ export interface GameServerOptions {
    * server that other people can reach).
    */
   readonly legacyLogin?: boolean;
+  /** Trust X-Forwarded-For from loopback (a local HTTPS proxy such as Tailscale Funnel). */
+  readonly trustProxy?: boolean;
   /** Optional encrypted port for players coming through a tunnel (see tls-listener.ts). */
   readonly tls?: TlsListenerOptions;
   /** Wall clock for account sessions and throttling, in epoch ms (tests inject one). */
@@ -255,7 +257,7 @@ export class GameServer {
         return this.send(res, 400, { ok: false, code: 'BAD_REQUEST', message: 'Invalid JSON body' });
       }
     }
-    const ip = clientAddress(req.socket);
+    const ip = clientAddress(req.socket, req.headers['x-forwarded-for'], this.options.trustProxy === true);
     if (req.method === 'POST' && url.pathname === '/v1/auth/register') {
       const b = asRecord(body);
       return this.accountReply(res, this.auth.register(b.email, b.password, b.displayName, ip));

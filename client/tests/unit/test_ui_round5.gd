@@ -100,7 +100,7 @@ func test_welcome_page_builds_without_a_local_server() -> void:
 	var page: BootScreen = BootScreen.new()
 	page.settings_path = "user://test_welcome_page.cfg"
 	page._ready() # the test runner builds nodes before the tree runs, so start the page by hand
-	assert_eq(page.mode, WelcomeMode.LOCAL, "defaults to this PC")
+	assert_eq(page.mode, WelcomeMode.default_mode(), "defaults to the online city when one ships, else this PC")
 	page.set_mode(WelcomeMode.JOIN)
 	assert_eq(GameSettings.load_from(page.settings_path).play_mode, WelcomeMode.JOIN, "the choice is saved")
 	page.free()

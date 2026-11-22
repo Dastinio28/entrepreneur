@@ -1,9 +1,10 @@
 class_name OnlineConfig
 extends RefCounted
 ## The public "Play online" server (res://data/online.json) and its pinned certificate.
-## The host PC serves it through a playit.gg tunnel on an encrypted port (docs/MULTIPLAYER.md §16).
-## online.json: {"address": "https://host:port", "commonName": "entrepreneur-online",
-##               "certificate": "res://data/online_server.crt"}; an empty address hides the mode.
+## The host PC publishes it with Tailscale Funnel (HTTPS with a public certificate, see
+## docs/MULTIPLAYER.md §16). online.json: {"address": "https://host:443"}, plus optionally
+## "certificate" (a res:// PEM to pin) and "commonName" for a self-signed host; an empty address
+## hides the mode.
 
 const PATH: String = "res://data/online.json"
 
@@ -29,15 +30,17 @@ static func available() -> bool:
 	return address().begins_with("https://")
 
 
-## TLS settings for `base_url`: the official server is checked against its pinned certificate;
-## any other https server is encrypted without identity check (a friend's self-signed host);
-## plain http gets null (no TLS).
+## TLS settings for `base_url`: the official server is checked against the system certificate
+## authorities (or its pinned certificate when online.json names one); any other https server is
+## encrypted without identity check (a friend's self-signed host); plain http gets null (no TLS).
 static func tls_for(base_url: String) -> TLSOptions:
 	if not base_url.begins_with("https://"):
 		return null
 	if available() and base_url == address():
-		var cert: X509Certificate = X509Certificate.new()
-		var pem: String = FileAccess.get_file_as_string(str(data().get("certificate", "")))
-		if pem != "" and cert.load_from_string(pem) == OK:
-			return TLSOptions.client(cert, str(data().get("commonName", "")))
+		var pin: String = str(data().get("certificate", ""))
+		if pin != "":
+			var cert: X509Certificate = X509Certificate.new()
+			if cert.load_from_string(FileAccess.get_file_as_string(pin)) == OK:
+				return TLSOptions.client(cert, str(data().get("commonName", "")))
+		return TLSOptions.client()
 	return TLSOptions.client_unsafe()

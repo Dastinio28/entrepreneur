@@ -68,10 +68,22 @@ export function parseProxyHeader(buf: Buffer): ProxyParse {
   return { state: 'none' };
 }
 
-/** The player's address: the PROXY header one for tunnelled players, else the socket's. */
-export function clientAddress(socket: Socket): string {
+/**
+ * The player's address: the PROXY header one for tunnelled players; with `trustProxy` (a local
+ * HTTPS proxy such as Tailscale Funnel in front of the server), the first X-Forwarded-For entry of
+ * a request that comes from this PC; else the socket's.
+ */
+export function clientAddress(socket: Socket, forwardedFor?: string | string[], trustProxy = false): string {
   const tagged = (socket as Socket & { entrepreneurClientIp?: string }).entrepreneurClientIp;
-  return tagged ?? socket.remoteAddress ?? 'unknown';
+  if (tagged) return tagged;
+  const remote = socket.remoteAddress ?? 'unknown';
+  const loopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  const header = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
+  if (trustProxy && loopback && header) {
+    const first = header.split(',')[0]!.trim();
+    if (first !== '') return first;
+  }
+  return remote;
 }
 
 /** Starts the TLS port in front of `http`; resolves with the bound port. */

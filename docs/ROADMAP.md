@@ -236,3 +236,8 @@ Remaining: listening test by ear; password reset and email verification (needs a
 - **Visual pass:** HUD health rings (energy, physical, mental), clock with day arc, modals with blurred backdrop and animations, toasts with icons, dashboard KPI tiles with sparklines and deltas, cost donut, founder health and relationships cards.
 - Checks: 329 server + 282 client tests; `npm run e2e:welcome` (server auto-start → account creation → world signed in → server stops); packaged zip launched: bundled server started by the game and stopped with it.
 - Open: playing over the internet needs port forwarding or a hosted server (owner decision).
+
+## Round 6 — 2026-11-22 (free permanent online city)
+- Play online through Tailscale Funnel (`https://entrepreneur.tail9cb88b.ts.net`), verified certificate, accounts only, real-address rate limits; host server kept by a logon task (MULTIPLAYER §16).
+- playit.gg tried and dropped: its free plan accepts only Minecraft traffic over TCP.
+- Open: the city is offline when the host PC is off; a free always-on host would need a cloud VM (card required).

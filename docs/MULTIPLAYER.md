@@ -375,3 +375,12 @@ The player only runs `ENTREPRENEUR.exe`. On the welcome page:
 - **Host for friends**: same server bound to 0.0.0.0; the page shows `<LAN IPv4>:7420`. Windows asks once to allow `node.exe` through the firewall (private networks).
 - **Join a friend**: the client connects to the typed address; no local server.
 Over the internet the host must forward TCP 7420 on the router (or a hosted server is used): not automated.
+
+## 16. Public online city (Tailscale Funnel, free and permanent)
+- **Address:** `https://entrepreneur.tail9cb88b.ts.net` (port 443), shipped in `client/data/online.json`; the welcome page shows **Play online** first when this file has an address.
+- **Host PC:** `npm run build:windows && npm run package:windows && npm run host:install` copies the server to `%USERPROFILE%\EntrepreneurHost`, writes `host-supervisor.mjs` and registers the scheduled task **ENTREPRENEUR Online Server** (at logon, hidden through `conhost --headless`, restarts the server if it stops). The server listens on 127.0.0.1:7420 only; saves are the game's own (`%APPDATA%\Godot\app_userdata\ENTREPRENEUR\server-data`), so "On this PC" on the host is the same city.
+- **Internet access:** Tailscale (free personal plan, Windows service) with `tailscale funnel --bg --https=443 http://127.0.0.1:7420`. Tailscale terminates HTTPS with a public certificate; the client verifies it against the system authorities (`OnlineConfig.tls_for`). WebSocket goes over `wss://`.
+- **Security:** accounts only (`ENTREPRENEUR_LEGACY_LOGIN=0`), argon2id passwords, per-address rate limits on the real player address (`ENTREPRENEUR_TRUST_PROXY=1` reads X-Forwarded-For from loopback only), 16 KiB bodies, lockouts, 8 human seats.
+- **Limit:** the city is online while the host PC is on and its Windows session is open.
+- **Check:** `node tools/godot.mjs --headless --path client --script res://tests/online_smoke.gd` (HTTPS health, refused sign-in, wss open; creates no account).
+- An encrypted tunnel port with PROXY protocol (`ENTREPRENEUR_TLS_PORT`, `tls-listener.ts`) remains available for TCP tunnels; playit.gg's free plan only carries Minecraft over TCP, so it is not used.

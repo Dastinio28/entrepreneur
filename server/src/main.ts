@@ -16,6 +16,8 @@
  * - ENTREPRENEUR_TLS_PORT + ENTREPRENEUR_TLS_CERT + ENTREPRENEUR_TLS_KEY: extra encrypted port on
  *   127.0.0.1 for players coming through a playit.gg tunnel (PROXY protocol accepted), see
  *   docs/MULTIPLAYER.md §16;
+ * - ENTREPRENEUR_TRUST_PROXY=1: a local HTTPS proxy (Tailscale Funnel) forwards internet players;
+ *   rate limits then use the X-Forwarded-For address of loopback requests (docs/MULTIPLAYER.md §16);
  * - ENTREPRENEUR_PARENT_PID: set by the game when it starts its bundled server (LocalServer autoload);
  *   the server saves and exits by itself within 2 s once that process is gone.
  */
@@ -40,6 +42,7 @@ const server = new GameServer({
   seasonLengthDays: intEnv('ENTREPRENEUR_SEASON_DAYS', 720, 1, 7200),
   registrationDays: intEnv('ENTREPRENEUR_REGISTRATION_DAYS', 14, 0, 720),
   worldGates: process.env.ENTREPRENEUR_WORLD_GATES !== '0',
+  trustProxy: process.env.ENTREPRENEUR_TRUST_PROXY === '1',
   ...(process.env.ENTREPRENEUR_TLS_PORT && process.env.ENTREPRENEUR_TLS_CERT && process.env.ENTREPRENEUR_TLS_KEY
     ? { tls: { port: intEnv('ENTREPRENEUR_TLS_PORT', 7421, 1, 65535), certFile: process.env.ENTREPRENEUR_TLS_CERT, keyFile: process.env.ENTREPRENEUR_TLS_KEY } }
     : {}),

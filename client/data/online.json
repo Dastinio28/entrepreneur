@@ -1,5 +1,5 @@
 {
-  "address": "",
-  "commonName": "entrepreneur-online",
-  "certificate": "res://data/online_server.crt"
+  "address": "https://entrepreneur.tail9cb88b.ts.net:443",
+  "commonName": "",
+  "certificate": ""
 }

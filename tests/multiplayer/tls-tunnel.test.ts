@@ -6,7 +6,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { GameServer } from '../../server/src/networking/game-server.ts';
-import { parseProxyHeader } from '../../server/src/networking/tls-listener.ts';
+import { clientAddress, parseProxyHeader } from '../../server/src/networking/tls-listener.ts';
 
 const FIX = join(import.meta.dirname, '..', 'fixtures', 'tls');
 const CERT = join(FIX, 'cert.pem');
@@ -76,5 +76,13 @@ describe('encrypted tunnel port (playit.gg)', () => {
     ws.terminate();
     const plain = await fetch(`http://127.0.0.1:${port}/health`).then(() => 'answered', () => 'refused');
     expect(plain).toBe('refused');
+  });
+
+  it('uses X-Forwarded-For only from loopback and only when the proxy is trusted', () => {
+    const local = { remoteAddress: '127.0.0.1' } as never;
+    const remote = { remoteAddress: '198.51.100.4' } as never;
+    expect(clientAddress(local, '203.0.113.9, 10.0.0.1', true)).toBe('203.0.113.9');
+    expect(clientAddress(local, '203.0.113.9', false)).toBe('127.0.0.1');
+    expect(clientAddress(remote, '203.0.113.9', true)).toBe('198.51.100.4');
   });
 });
