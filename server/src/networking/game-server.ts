@@ -57,6 +57,9 @@ function writeJsonAtomic(path: string, data: unknown): void {
   renameSync(`${path}.tmp`, path);
 }
 
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_LOCK_MS = 60_000;
+
 export class GameServer {
   readonly options: GameServerOptions;
   season!: SeasonState;
@@ -163,6 +166,9 @@ export class GameServer {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   }
 
+  /** Wrong-secret counter per account name: MAX_LOGIN_FAILURES in a row lock the name for LOGIN_LOCK_MS. */
+  private readonly loginFailures = new Map<string, { fails: number; lockedUntil: number }>();
+
   private authed(req: IncomingMessage): string | undefined {
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
@@ -174,11 +180,19 @@ export class GameServer {
     if (typeof name !== 'string' || !/^[\p{L}\p{N} ._-]{2,24}$/u.test(name.trim())) return { ok: false, code: 'INVALID_NAME', message: 'Name: 2 to 24 letters or digits' };
     if (typeof secret !== 'string' || secret.length < 8 || secret.length > 128) return { ok: false, code: 'INVALID_SECRET', message: 'Secret: 8 to 128 characters' };
     const clean = name.trim();
-    let account = this.registry.accounts.find((a) => a.name.toLowerCase() === clean.toLowerCase());
+    const key = clean.toLowerCase();
+    const guard = this.loginFailures.get(key);
+    if (guard !== undefined && guard.lockedUntil > Date.now()) return { ok: false, code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong secrets; try again in a minute' };
+    let account = this.registry.accounts.find((a) => a.name.toLowerCase() === key);
     if (account !== undefined) {
       const a = Buffer.from(account.secretHash, 'hex');
       const b = Buffer.from(hash(secret), 'hex');
-      if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, code: 'WRONG_SECRET', message: 'This name is taken' };
+      if (a.length !== b.length || !timingSafeEqual(a, b)) {
+        const fails = (guard?.fails ?? 0) + 1;
+        this.loginFailures.set(key, { fails: fails >= MAX_LOGIN_FAILURES ? 0 : fails, lockedUntil: fails >= MAX_LOGIN_FAILURES ? Date.now() + LOGIN_LOCK_MS : 0 });
+        return { ok: false, code: 'WRONG_SECRET', message: 'This name is taken' };
+      }
+      this.loginFailures.delete(key);
     } else {
       const taken = new Set(this.registry.accounts.map((x) => x.participantId));
       const seat = this.season.participants.find((p) => p.kind === 'human' && !taken.has(p.id));
@@ -206,6 +220,12 @@ export class GameServer {
     }
     let body: unknown = {};
     if (req.method === 'POST') {
+      if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) {
+        res.setHeader('connection', 'close');
+        this.send(res, 413, { ok: false, code: 'PAYLOAD_TOO_LARGE', message: 'Body over 16 KiB' });
+        req.resume();
+        return;
+      }
       try {
         body = await this.readBody(req);
       } catch {
@@ -215,7 +235,7 @@ export class GameServer {
     if (req.method === 'POST' && url.pathname === '/login') {
       const b = (body ?? {}) as Record<string, unknown>;
       const result = this.login(b.name, b.secret);
-      return this.send(res, result.ok ? 200 : 403, result);
+      return this.send(res, result.ok ? 200 : result.code === 'TOO_MANY_ATTEMPTS' ? 429 : 403, result);
     }
     const participantId = this.authed(req);
     if (participantId === undefined) return this.send(res, 401, { ok: false, code: 'UNAUTHORIZED', message: 'Log in first' });

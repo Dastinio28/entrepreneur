@@ -227,3 +227,10 @@ the server resumes the saved season; at the end it archives the rankings and ope
 The Godot client (`client/scripts/net/api_client.gd`) polls `/state` every second and reconnects
 transparently after a server restart. Tests: `tests/multiplayer/game-server.test.ts` (3 clients,
 invalid commands, reconnection, restart without loss, season end and archive).
+
+
+## Security checks (night of 22/11)
+
+- Bodies over 16 KiB are refused up front with HTTP 413 (`PAYLOAD_TOO_LARGE`) and the connection is closed.
+- Five wrong secrets in a row lock a name for one minute (HTTP 429, `TOO_MANY_ATTEMPTS`); a correct login resets the counter.
+- `tests/multiplayer/security.test.ts` covers the lock, oversized and hostile payloads (prototype keys, negative, huge, non-integer, string and object amounts, path-like ids, arrays, null) and spoofed participant ids: the identity always comes from the bearer token.
