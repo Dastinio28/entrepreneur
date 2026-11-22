@@ -176,6 +176,11 @@ func _company_view(s: Dictionary) -> void:
 		_content.add_child(_row([_label("%s offers %s for %s (pre-money %s), until day %d" % [offer.get("investorName"), _money(offer.get("amountCents", 0)), MoneyFormat.format_bp_percent(int(offer.get("stakeBp", 0))), _money(offer.get("preMoneyCents", 0)), int(offer.get("expiresDay", 0))], 15, TEXT),
 			_button("Accept", func() -> void: api.send_command({"type": "ACCEPT_OFFER", "offerId": oid})),
 			_button("Decline", func() -> void: api.send_command({"type": "DECLINE_OFFER", "offerId": oid}))]))
+	for loan: Dictionary in company.get("loans", []):
+		_content.add_child(_label("Bank loan: %s outstanding of %s, %d / %d instalments paid, 8%% a year" % [_money(loan.get("outstandingCents", 0)), _money(loan.get("principalCents", 0)), int(loan.get("monthsPaid", 0)), int(loan.get("termMonths", 24))], 15, TEXT))
+	var loan_spin: SpinBox = _euros_spin(1_000, 100_000, 5_000)
+	_content.add_child(_row([_label("Bank loan (up to 6 months of MRR, 24 months at 8%)", 15, TEXT), loan_spin,
+		_button("Borrow", func() -> void: api.send_command({"type": "REQUEST_LOAN", "amountCents": int(loan_spin.value) * 100}))]))
 	for inv: Dictionary in company.get("investors", []):
 		var aid: String = str(inv.get("id"))
 		var amount_spin: SpinBox = _euros_spin(int(inv.get("amountMinCents", 0)) / 100, int(inv.get("amountMaxCents", 0)) / 100, int(inv.get("amountMinCents", 0)) / 100)

@@ -207,3 +207,25 @@ describe('equity financing', () => {
     expect(funded).toBe(new Set(accepted.map((a) => a.participantId)).size);
   });
 });
+
+describe('bank loans', () => {
+  it('lends against MRR, books debt separately from equity, and amortizes it monthly', () => {
+    const s = createSeason({ seasonId: 'l', seed: 'loan', humans: [], lengthDays: 720 });
+    while (s.day < 360) {
+      runAiAgents(s);
+      stepDay(s);
+    }
+    const company = [...s.companies].sort((a, b) => b.history.at(-1)!.mrrCents - a.history.at(-1)!.mrrCents)[0]!;
+    const owner = company.ownerId;
+    expect(applyCommand(s, owner, { type: 'REQUEST_LOAN', amountCents: 1_000_000_000 })).toMatchObject({ code: 'LOAN_REFUSED' });
+    const cashBefore = cashOf(s, company.id);
+    const r = applyCommand(s, owner, { type: 'REQUEST_LOAN', amountCents: 120_000 });
+    expect(r.ok).toBe(true);
+    expect(cashOf(s, company.id)).toBe(cashBefore + 120_000);
+    expect(balanceOf(s.ledger, company.id, ACCOUNTS.LOANS_PAYABLE.code)).toBe(120_000);
+    while (s.day < 360 + 31) stepDay(s);
+    expect(balanceOf(s.ledger, company.id, ACCOUNTS.LOANS_PAYABLE.code)).toBe(120_000 - 5_000);
+    expect(balanceOf(s.ledger, company.id, ACCOUNTS.INTEREST_EXPENSE.code)).toBe(800);
+    expect(trialBalance(s.ledger, company.id).isBalanced).toBe(true);
+  });
+});

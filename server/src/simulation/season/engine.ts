@@ -232,7 +232,8 @@ export type Command =
   | { type: 'FIRE_EMPLOYEE'; employeeId: string }
   | { type: 'REQUEST_FINANCING'; archetypeId: string; amountCents: number }
   | { type: 'ACCEPT_OFFER'; offerId: string }
-  | { type: 'DECLINE_OFFER'; offerId: string };
+  | { type: 'DECLINE_OFFER'; offerId: string }
+  | { type: 'REQUEST_LOAN'; amountCents: number };
 
 export type CommandResult = { ok: true; id?: string } | { ok: false; code: string; message: string };
 
@@ -278,6 +279,9 @@ export function parseCommand(raw: unknown): Command | CommandResult {
     case 'REQUEST_FINANCING':
       if (typeof c.archetypeId !== 'string' || !isInt(c.amountCents)) return fail('INVALID', 'archetypeId and amountCents required');
       return { type: 'REQUEST_FINANCING', archetypeId: c.archetypeId, amountCents: c.amountCents };
+    case 'REQUEST_LOAN':
+      if (!isInt(c.amountCents)) return fail('INVALID', 'amountCents required');
+      return { type: 'REQUEST_LOAN', amountCents: c.amountCents };
     case 'ACCEPT_OFFER':
     case 'DECLINE_OFFER':
       if (typeof c.offerId !== 'string') return fail('INVALID', 'offerId required');
@@ -320,6 +324,7 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
       history: [],
       founderStakeBp: 10000,
       offers: [],
+      loans: [],
     };
     state.ledger = registerEntity(state.ledger, company.id, 'company');
     post(state, capitalContributionDraft(participant.personEntityId, company.id, tickOf(state), cmd.contributionCents, null));
@@ -450,6 +455,22 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
         expiresDay: state.day + OFFER_VALIDITY_DAYS,
       });
       return { ok: true, id: offerId };
+    }
+    case 'REQUEST_LOAN': {
+      // The bank lends against recurring revenue: up to 6 months of MRR, €100,000 at most,
+      // 24 monthly instalments at 8% a year, and never while payroll is overdue.
+      const outstanding = company.loans.reduce((n, l) => n + l.outstandingCents, 0);
+      const limit = Math.min(10_000_000, mrrOf(state, company) * 6) - outstanding;
+      if (company.payrollOverdueSinceDay !== null) return fail('LOAN_REFUSED', 'The bank refuses while payroll is overdue');
+      if (cmd.amountCents < 100_000) return fail('AMOUNT_RANGE', 'Minimum loan is €1,000');
+      if (cmd.amountCents > limit) return fail('LOAN_REFUSED', `The bank lends up to ${Math.max(0, Math.floor(limit / 100))} € (6 months of MRR)`);
+      const loan = { id: newId(state, 'loan'), principalCents: cmd.amountCents, outstandingCents: cmd.amountCents, annualRateBp: 800, termMonths: 24, monthsPaid: 0 };
+      entry(state, 'LOAN_DRAWDOWN', 'Bank loan drawdown', [
+        line(company.id, ACCOUNTS.CASH.code, loan.principalCents, 0),
+        line(company.id, ACCOUNTS.LOANS_PAYABLE.code, 0, loan.principalCents),
+      ]);
+      company.loans.push(loan);
+      return { ok: true, id: loan.id };
     }
     case 'ACCEPT_OFFER':
     case 'DECLINE_OFFER': {
@@ -665,7 +686,25 @@ function monthlyClose(state: SeasonState, company: Company): void {
     }
   }
 
-  // 4. Snapshot for KPIs and rankings.
+  // 4. Loan instalments: interest on the outstanding balance, then equal principal.
+  for (const loan of company.loans) {
+    const interest = Math.round((loan.outstandingCents * loan.annualRateBp) / (10000 * 12));
+    const principal = Math.min(loan.outstandingCents, Math.ceil(loan.principalCents / loan.termMonths));
+    if (cashOf(state, id) < interest + principal) {
+      payrollOnTime = false;
+      company.payrollOverdueSinceDay ??= state.day; // a missed instalment starts the same 60-day clock
+      state.news.push({ day: state.day, text: `${company.name} missed a loan instalment.` });
+      continue;
+    }
+    if (interest > 0)
+      entry(state, 'INTEREST_EXPENSE', 'Loan interest', [line(id, ACCOUNTS.INTEREST_EXPENSE.code, interest, 0), line(id, ACCOUNTS.CASH.code, 0, interest)]);
+    entry(state, 'LOAN_REPAYMENT', 'Loan principal', [line(id, ACCOUNTS.LOANS_PAYABLE.code, principal, 0), line(id, ACCOUNTS.CASH.code, 0, principal)]);
+    loan.outstandingCents -= principal;
+    loan.monthsPaid += 1;
+  }
+  company.loans = company.loans.filter((l) => l.outstandingCents > 0);
+
+  // 5. Snapshot for KPIs and rankings.
   const is = incomeStatement(state.ledger, id, startOfPeriod, tickOf(state) - 1);
   let churned = 0;
   for (const p of productsOf(state, company)) {

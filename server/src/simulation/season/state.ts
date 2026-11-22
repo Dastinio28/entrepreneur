@@ -96,6 +96,17 @@ export interface Company {
   /** Founder ownership in bp (10,000 = 100%); equity rounds dilute it. */
   founderStakeBp: number;
   offers: FinancingOffer[];
+  loans: Loan[];
+}
+
+/** Amortizing bank loan: equal principal each month plus interest on the outstanding balance. */
+export interface Loan {
+  readonly id: string;
+  readonly principalCents: number;
+  outstandingCents: number;
+  readonly annualRateBp: number;
+  readonly termMonths: number;
+  monthsPaid: number;
 }
 
 export interface FinancingOffer {
