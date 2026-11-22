@@ -54,7 +54,7 @@ static func state() -> Dictionary:
 				{"rank": 1, "companyName": "Plumeline", "founder": "Soren Nguyen", "kind": "ai", "status": "active", "score": 790, "mrrCents": 860_000, "valuationCents": 41_200_000, "marketShareBp": 3147, "isMe": false},
 				{"rank": 2, "companyName": "Northwind Labs", "founder": "Dastan", "kind": "human", "status": "active", "score": 287, "mrrCents": 80_000, "valuationCents": 5_000_000, "marketShareBp": 410, "isMe": true},
 			],
-			"secondary": {"highest_growth": [{"companyName": "Skyloom", "value": 10000}], "highest_profitability": [], "largest_market_share": [{"companyName": "Plumeline", "value": 3147}], "best_innovation": [{"companyName": "Skyloom", "value": 648}], "best_financial_management": [{"companyName": "Skyloom", "value": 1680}]},
+			"secondary": {"highest_growth": [{"companyName": "Skyloom", "value": 10000}], "highest_profitability": [], "largest_market_share": [{"companyName": "Plumeline", "value": 3147}], "best_innovation": [{"companyName": "Skyloom", "value": 648}], "best_financial_management": [{"companyName": "Skyloom", "value": 612.4, "display": "612.4 pts", "unit": "pts"}]},
 		},
 		"events": [{"name": "Budget tightening", "description": "Customers cut what they can.", "segment": "medium_business", "endDay": 262}],
 		"news": [{"day": 236, "text": "Demand surge is over."}, {"day": 230, "text": "Remote work boom is over."}],
@@ -115,7 +115,7 @@ static func secondary_v2() -> Dictionary:
 		"highest_profitability": [{"companyName": "Plumeline", "value": 2210, "display": "22.1% margin", "unit": "% margin"}, {"companyName": "Northwind Labs", "value": null, "display": "n/a", "unit": "% margin"}],
 		"largest_market_share": [{"companyName": "Plumeline", "value": 3147, "display": "31.47%", "unit": "%"}],
 		"best_innovation": [{"companyName": "Skyloom", "value": 648, "display": "648 pts", "unit": "pts"}],
-		"best_financial_management": [{"companyName": "Fernlane", "value": 1680, "display": "1,680 pts", "unit": "pts"}],
+		"best_financial_management": [{"companyName": "Fernlane", "value": 587.9, "display": "587.9 pts", "unit": "pts"}],
 	}
 
 

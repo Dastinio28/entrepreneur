@@ -296,7 +296,7 @@ func test_legacy_toasts_remain_when_the_view_has_no_notifications() -> void:
 func test_rankings_show_server_display_strings_and_muted_na() -> void:
 	var app: UIApp = _app(RankingsApp, UISampleData.state_v2())
 	var text: String = UIFixture.all_text(app)
-	assert_true(text.contains("+34.2%/yr") and text.contains("22.1% margin") and text.contains("1,680 pts"), "units come from the server")
+	assert_true(text.contains("+34.2%/yr") and text.contains("22.1% margin") and text.contains("587.9 pts"), "units come from the server")
 	var muted: int = 0
 	for node: Node in app.find_children("*", "Label", true, false):
 		var l: Label = node as Label

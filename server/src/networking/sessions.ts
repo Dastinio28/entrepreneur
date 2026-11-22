@@ -67,7 +67,7 @@ export class Sessions {
     const participant = runtime.season.participants.find((p) => p.id === participantId);
     if (participant === undefined) return undefined;
     // Season history follows the account id (read by view.ts through the participant record).
-    (participant as { accountId?: string }).accountId = userId;
+    participant.accountId = userId;
     participant.connected = true;
     return participantId;
   }
@@ -101,7 +101,7 @@ export class Sessions {
       this.failures.delete(key);
     } else {
       const seat = this.claimSeat();
-      if (seat === undefined) return { ok: false, code: 'SEASON_FULL', message: 'No free seat in this season' };
+      if (seat === undefined) return { ok: false, code: 'SEASON_FULL', message: 'This season is full: registration has closed and AI companies took the open seats. You can join the next season.' };
       account = { participantId: seat, name: clean, secretHash: hashSecret(secret) };
       runtime.addAccount(account);
     }

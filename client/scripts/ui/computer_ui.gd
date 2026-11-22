@@ -136,6 +136,10 @@ func _build_topbar() -> Control:
 	row.add_child(_topbar_cash())
 	row.add_child(_topbar_bell())
 	row.add_child(_topbar_connection())
+	_sign_out = UIKit.button("Sign out", "GhostButton", "power", func() -> void: _on_sign_out())
+	_sign_out.tooltip_text = "Sign out of your account on this computer"
+	_sign_out.visible = false
+	row.add_child(_sign_out)
 	var close: Button = UIKit.button("Esc", "GhostButton", "x", func() -> void: closed.emit())
 	close.tooltip_text = "Leave the computer"
 	row.add_child(close)
@@ -316,6 +320,8 @@ func _sync_signed_in() -> void:
 	var signed_in: bool = api != null and not api.state.is_empty()
 	_dock.visible = signed_in
 	_login.visible = not signed_in
+	if _sign_out != null:
+		_sign_out.visible = signed_in and api != null and api.account_mode
 	_title.get_parent().visible = signed_in
 	if _current != null:
 		_current.visible = signed_in
@@ -324,6 +330,15 @@ func _sync_signed_in() -> void:
 
 
 var _last_message: String = ""
+var _sign_out: Button
+
+
+func _on_sign_out() -> void:
+	if api == null:
+		return
+	api.logout()
+	_last_message = "Signed out"
+	_sync_signed_in()
 
 
 func _render(force: bool) -> void:
