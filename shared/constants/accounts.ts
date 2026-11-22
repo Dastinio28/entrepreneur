@@ -42,6 +42,8 @@ export const ACCOUNTS = {
   // Assets
   CASH: { code: 1000, name: 'Cash', type: 'asset', normalBalance: 'debit', group: 'assets', entityKinds: ['person', 'company'] },
   ACCOUNTS_RECEIVABLE: { code: 1100, name: 'Accounts receivable', type: 'asset', normalBalance: 'debit', group: 'assets', entityKinds: ['company'] },
+  /** Founder loans granted to another founder's company (ECONOMY_RULES 33.4). */
+  LOANS_RECEIVABLE: { code: 1300, name: 'Loans receivable', type: 'asset', normalBalance: 'debit', group: 'assets', entityKinds: ['person', 'company'] },
   INVESTMENTS_IN_SHARES: { code: 1800, name: 'Investments in shares', type: 'asset', normalBalance: 'debit', group: 'assets', entityKinds: ['person'] },
   // Liabilities
   ACCOUNTS_PAYABLE: { code: 2000, name: 'Accounts payable', type: 'liability', normalBalance: 'credit', group: 'liabilities', entityKinds: ['company'] },

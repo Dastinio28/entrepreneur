@@ -7,6 +7,7 @@ import { segmentData } from './catalog.ts';
 import { modifierBp } from './events.ts';
 import { entry, line } from './helpers.ts';
 import { cashOf, productivityBp, productsOf } from './queries.ts';
+import { coMarketingDailyCents } from './social-effects.ts';
 import type { Company, SeasonState } from './state.ts';
 
 function marketingEfficiencyBp(state: SeasonState, company: Company): number {
@@ -18,7 +19,11 @@ function marketingEfficiencyBp(state: SeasonState, company: Company): number {
 
 export function spendMarketing(state: SeasonState, company: Company): void {
   const effBp = 10000 + marketingEfficiencyBp(state, company);
-  for (const p of productsOf(state, company)) {
+  const products = productsOf(state, company);
+  // Co-marketing partnerships (ECONOMY_RULES 33.3) add spend equivalents that cost nothing today (paid upfront).
+  const bonus = coMarketingDailyCents(state, company.id);
+  const bonusPerProduct = products.length > 0 ? Math.floor(bonus / products.length) : 0;
+  for (const p of products) {
     let paid = 0;
     if (p.marketingDailyCents > 0 && cashOf(state, company.id) >= p.marketingDailyCents) {
       paid = p.marketingDailyCents;
@@ -27,7 +32,7 @@ export function spendMarketing(state: SeasonState, company: Company): void {
         line(company.id, ACCOUNTS.CASH.code, 0, paid),
       ]);
     }
-    const perSegment = Math.floor(paid / p.segments.length);
+    const perSegment = Math.floor((paid + bonusPerProduct) / p.segments.length);
     for (const s of SEGMENT_IDS) {
       const seg = segmentData(s);
       const a = p.awarenessBp[s];

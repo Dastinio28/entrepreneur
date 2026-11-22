@@ -30,6 +30,14 @@ export const TRANSACTION_TYPES = [
   'INCOME_TAX_ACCRUAL',
   'INCOME_TAX_PAYMENT',
   'REVERSAL',
+  // Round 4: the social economy (ECONOMY_RULES 33).
+  'PARTNERSHIP_SPEND',
+  'FOUNDER_LOAN_DRAWDOWN',
+  'FOUNDER_LOAN_REPAYMENT',
+  'FOUNDER_LOAN_INTEREST',
+  'FOUNDER_LOAN_WRITE_OFF',
+  'HOSTILE_ACTION_SPEND',
+  'RETENTION_BONUS',
 ] as const;
 
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -64,4 +72,11 @@ export const CASH_FLOW_CATEGORY: Readonly<Record<Exclude<TransactionType, 'REVER
   INTEREST_EXPENSE: 'operating',
   INCOME_TAX_ACCRUAL: 'operating',
   INCOME_TAX_PAYMENT: 'operating',
+  PARTNERSHIP_SPEND: 'operating',
+  FOUNDER_LOAN_DRAWDOWN: 'financing',
+  FOUNDER_LOAN_REPAYMENT: 'financing',
+  FOUNDER_LOAN_INTEREST: 'operating',
+  FOUNDER_LOAN_WRITE_OFF: 'operating',
+  HOSTILE_ACTION_SPEND: 'operating',
+  RETENTION_BONUS: 'operating',
 };

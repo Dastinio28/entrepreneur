@@ -108,7 +108,7 @@ export function evaluateRequest(state: SeasonState, company: Company, a: Archety
 /** Posts the round and dilutes the founder: founder' = founder × (1 − stake). */
 export function closeRound(state: SeasonState, company: Company, amountCents: number, stakeBp: number, investor: string): void {
   const draft = {
-    tick: (state.day * 24) as Tick,
+    tick: (state.day * 24 + (state.hour ?? 0)) as Tick,
     type: 'EQUITY_ROUND',
     memo: `Equity round — ${investor}`,
     causeId: null,

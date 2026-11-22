@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "_note": "Social economy (ECONOMY_RULES 33). Relation scores run from -100 to +100; money in cents; rates in basis points; durations in game hours or days as named.",
+  "tiers": { "enemyMax": -60, "rivalMax": -20, "acquaintanceMin": 20, "friendMin": 50, "allyMin": 80 },
+  "reputation": { "start": 50, "insultActor": -1, "complimentTarget": 1, "declareRivalry": -2, "loanDefault": -15, "loanRepaid": 3, "partnershipCompleted": 2, "poachActor": -3, "smearMax": 15, "smearPerBudgetCents": 100000 },
+  "interact": {
+    "talk": { "delta": 2, "cafeDelta": 3, "plazaDelta": 4, "cooldownHours": 1 },
+    "compliment": { "delta": 5, "cooldownHours": 6 },
+    "insult": { "delta": -10, "cooldownHours": 6, "targetMental": -3 },
+    "networkingBonus": 2,
+    "networkingHours": [[12, 14], [18, 20]],
+    "friendTimeMentalPerHour": 2
+  },
+  "friendRequest": { "minScore": 20, "acceptedScore": 50, "expiresDays": 7 },
+  "rivalry": { "scoreCap": -30 },
+  "peace": { "expiresDays": 7 },
+  "partnership": {
+    "minDays": 7,
+    "maxDays": 90,
+    "maxActivePerCompany": 3,
+    "coMarketing": { "minBudgetCents": 100000, "maxBudgetCents": 5000000 },
+    "referral": { "shareBp": 1500 },
+    "proposalExpiresDays": 7,
+    "relationOnAccept": 3
+  },
+  "founderLoan": { "minCents": 50000, "maxCents": 5000000, "maxRateBp": 3000, "minTermDays": 30, "maxTermDays": 360, "offerExpiresDays": 7, "defaultRelation": -40, "repaidRelation": 5 },
+  "poach": { "recruiterFeeBp": 2000, "baseChanceBp": 2000, "chancePerUpliftPctBp": 150, "motivationChanceBp": 100, "retentionPerSalaryBp": 6000, "minChanceBp": 500, "maxChanceBp": 8500, "resolveHours": 24, "relationSuccess": -15, "relationFailure": -8 },
+  "smear": { "minBudgetCents": 50000, "maxBudgetCents": 2000000, "days": 7, "awarenessBpPerBudgetCents": 1000, "maxDailyAwarenessBp": 500, "prMaxReductionBp": 8000, "relation": -20 },
+  "priceWar": { "days": 30, "churnSensitivityBp": 15000, "priceSensitivityBp": 5000, "relation": -10 },
+  "feedKept": 50
+}

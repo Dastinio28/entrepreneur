@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "_note": "Founder needs (ECONOMY_RULES 32). Values are need points per game hour (0-100 scale) by activity. Productivity uses the weighted need at the start of each worked hour.",
+  "start": { "energy": 80, "physical": 75, "mental": 75 },
+  "activities": {
+    "sleeping": { "energy": 10, "physical": 1, "mental": 2 },
+    "working": { "energy": -6, "physical": -1, "mental": -2 },
+    "gym": { "energy": -4, "physical": 8, "mental": 2 },
+    "park": { "energy": -1, "physical": 2, "mental": 7 },
+    "cafe": { "energy": 3, "physical": 0, "mental": 1 },
+    "socialising": { "energy": -1, "physical": 0, "mental": 4 },
+    "commuting": { "energy": -2, "physical": 0, "mental": -1 },
+    "idle": { "energy": -1, "physical": 0, "mental": 1 },
+    "burnout": { "energy": 5, "physical": 1, "mental": 3 }
+  },
+  "awakeAtNight": { "energy": -2, "physical": 0, "mental": -1 },
+  "productivity": {
+    "weights": { "energy": 50, "physical": 20, "mental": 30 },
+    "fullAtWeightedNeed": 60,
+    "minMultiplierBp": 2000,
+    "referenceWorkHours": 9,
+    "maxEffectiveWorkHoursPerDay": 12
+  },
+  "burnout": { "lowEnergyThreshold": 10, "lowEnergyHours": 24, "restDays": 2 },
+  "meetClients": { "energyHours": 3, "salesManagerEquivalentBp": 10000 },
+  "founderSales": { "salesManagerEquivalentBp": 5000 }
+}

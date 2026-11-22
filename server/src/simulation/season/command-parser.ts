@@ -5,6 +5,7 @@ import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
 import type { SegmentId } from '../../../../shared/constants/catalog-ids.ts';
 import { fail } from './command-types.ts';
 import type { Command, CommandResult } from './command-types.ts';
+import { parseWorldCommand } from './command-parser-world.ts';
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 const isName = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 2 && v.length <= 40;
@@ -64,6 +65,6 @@ export function parseCommand(raw: unknown): Command | CommandResult {
       if (typeof c.offerId !== 'string') return fail('INVALID', 'offerId required');
       return { type: c.type, offerId: c.offerId };
     default:
-      return fail('UNKNOWN_COMMAND', `Unknown or unsupported command type ${String(c.type)}`);
+      return parseWorldCommand(c) ?? fail('UNKNOWN_COMMAND', `Unknown or unsupported command type ${String(c.type)}`);
   }
 }

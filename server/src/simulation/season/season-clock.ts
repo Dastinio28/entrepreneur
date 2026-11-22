@@ -15,6 +15,9 @@ import { motivationDrift, refreshCandidates } from './people.ts';
 import { cashOf, productsOf } from './queries.ts';
 import { computeRankings } from './ranking.ts';
 import { BANKRUPTCY_DAYS } from './rules.ts';
+import { settleFounderLoans } from './commands-founder-loan.ts';
+import { settlePartnerships } from './commands-partnership.ts';
+import { applyReferrals, applySmears, expireHostile, resolvePoaches } from './social-effects.ts';
 import type { Company, SeasonState } from './state.ts';
 import { DAYS_PER_MONTH } from './state.ts';
 
@@ -85,13 +88,14 @@ export function stepDay(state: SeasonState): void {
   if (state.status !== 'running') return;
   state.day += 1;
   withRng(state, (rng) => updateEvents(state, rng));
-  runMarket(state);
+  applyReferrals(state, runMarket(state));
   const active = state.companies.filter((c) => c.status === 'active');
   for (const c of active) {
     spendMarketing(state, c);
     developProducts(state, c);
     motivationDrift(c);
   }
+  applySmears(state);
   if (state.day % DAYS_PER_MONTH === 0) {
     for (const c of active) monthlyClose(state, c);
     growMarket(state);
@@ -105,6 +109,12 @@ export function stepDay(state: SeasonState): void {
       notifyCompany(state, c, { kind: 'investor_offer_expired', severity: 'info', title: 'Investor offer expired', body: `The offer from ${o.investorName} lapsed without an answer.` });
     }
     checkCompanyAlerts(state, c);
+  }
+  if (state.social !== undefined) {
+    settlePartnerships(state);
+    settleFounderLoans(state);
+    resolvePoaches(state);
+    expireHostile(state);
   }
   resolveHireOffers(state);
   withRng(state, (rng) => refreshCandidates(state, rng));

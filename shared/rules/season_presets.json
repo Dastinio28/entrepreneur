@@ -4,8 +4,8 @@
     {
       "id": "standard",
       "name": "Standard season",
-      "description": "24 game months in 30 real days. One game day lasts one real hour and one tick lasts 150 seconds. The intended competitive format.",
-      "msPerTick": 150000,
+      "description": "24 game months (720 days) in 60 real hours. One game day lasts 5 real minutes and one tick (one game hour) lasts 12.5 seconds. The intended format (ENTREPRENEUR_MS_PER_DAY, ENTREPRENEUR_SEASON_DAYS).",
+      "msPerTick": 12500,
       "durationMonths": 24,
       "maxParticipants": 8
     },

@@ -9,11 +9,17 @@ import { createCompany, createProduct, launchProduct, setMarketingBudget, setPro
 import { answerOffer, requestFinancing, requestLoan } from './commands-finance.ts';
 import { hireCandidate, makeHireOffer, withdrawHireOffer } from './commands-hiring.ts';
 import { fireEmployee, setEmployeeSalary, setOutsourcedBudget } from './commands-team.ts';
+import { applyWorldCommand, isWorldCommand } from './commands-world.ts';
 import { companyById } from './queries.ts';
+import type { CommandSource } from '../../../../shared/constants/command-types.ts';
 import type { SeasonState } from './state.ts';
 
-/** Applies one command for a participant: validates, then mutates the season through the ledger. */
-export function applyCommand(state: SeasonState, participantId: string, raw: unknown): CommandResult {
+/**
+ * Applies one command for a participant: validates, then mutates the season through the ledger.
+ * `source` is `human` for players and AI decisions, `system` for what the server derives itself
+ * (FOUNDER_ACTIVITY from presence or the AI routine).
+ */
+export function applyCommand(state: SeasonState, participantId: string, raw: unknown, source: CommandSource = 'human'): CommandResult {
   if (state.status !== 'running') return fail('SEASON_ENDED', 'The season is over');
   const participant = state.participants.find((p) => p.id === participantId);
   if (participant === undefined) return fail('UNKNOWN_PARTICIPANT', 'Not a participant of this season');
@@ -22,6 +28,7 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
   const cmd = parsed;
 
   if (cmd.type === 'CREATE_COMPANY') return createCompany(state, participant, cmd);
+  if (isWorldCommand(cmd)) return applyWorldCommand(state, participant, cmd, source);
 
   const company = participant.companyId === null ? undefined : companyById(state, participant.companyId);
   if (company === undefined) return fail('NO_COMPANY', 'Create a company first');

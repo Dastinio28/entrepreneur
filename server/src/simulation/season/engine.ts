@@ -13,8 +13,9 @@
  * - monthly-close  billing, collections, hosting, payroll, loans, KPI snapshot
  * - queries        read-only questions (cash, MRR, burn, productivity)
  *
- * The engine steps one game DAY at a time (24 ticks); hourly processes of the full spec are
- * aggregated per day (see ECONOMY_RULES "Implementation status").
+ * The engine steps one game HOUR at a time (`stepHour`, round 4): founder needs and hourly social
+ * processes every hour, the economic day (`stepDay`) on the last hour. Tests and tools may still step
+ * whole days with `stepDay`; then founders contribute the flat legacy output (ECONOMY_RULES 32).
  */
 export { parseCommand } from './command-parser.ts';
 export type { Command, CommandResult } from './command-types.ts';
@@ -26,5 +27,6 @@ export { INCORPORATION_FEE_CENTS, STARTING_CAPITAL_CENTS } from './rules.ts';
 export { fillOpenSeats, seatStatus } from './seats.ts';
 export type { SeatStatus } from './seats.ts';
 export { stepDay } from './season-clock.ts';
+export { HOURS_PER_DAY, stepHour } from './hour-clock.ts';
 export { createSeason } from './season-setup.ts';
 export type { SeasonSetup } from './season-setup.ts';

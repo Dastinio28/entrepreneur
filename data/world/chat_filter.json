@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "_note": "Server-side chat filter (MULTIPLAYER 14). Whole words, case-insensitive, after folding common digit substitutions (0=o, 1=i, 3=e, 4=a, 5=s, 7=t, @=a, $=s). Matches are masked with asterisks. Hosts may extend the list.",
+  "words": ["fuck", "fucking", "fucker", "motherfucker", "shit", "bullshit", "bitch", "bastard", "asshole", "arsehole", "dick", "dickhead", "cunt", "whore", "slut", "twat", "wanker", "prick", "retard", "faggot", "fag", "nigger", "nigga", "spastic", "pussy", "cock"]
+}

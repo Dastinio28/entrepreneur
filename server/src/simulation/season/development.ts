@@ -7,6 +7,7 @@ import { modifierBp } from './events.ts';
 import { entry, line } from './helpers.ts';
 import { outsourcedDaily } from './outsourcing.ts';
 import { cashOf, productivityBp, productsOf } from './queries.ts';
+import { founderDevMilli } from './founder-needs.ts';
 import { DEV_BASE_MILLI_PER_DAY, FOUNDER_DEV_MILLI_PER_DAY } from './rules.ts';
 import type { Company, SeasonState } from './state.ts';
 import { DAYS_PER_MONTH } from './state.ts';
@@ -14,7 +15,8 @@ import { DAYS_PER_MONTH } from './state.ts';
 export function developProducts(state: SeasonState, company: Company): void {
   const live = productsOf(state, company);
   if (live.length === 0) return;
-  let output = FOUNDER_DEV_MILLI_PER_DAY;
+  // The founder's share depends on the hours they really worked (ECONOMY_RULES 32.4); flat in daily-only runs.
+  let output = founderDevMilli(state, company.ownerId, FOUNDER_DEV_MILLI_PER_DAY);
   const out = outsourcedDaily(company.outsourcedMonthlyCents ?? 0);
   if (out.cents > 0 && cashOf(state, company.id) >= out.cents) {
     entry(state, 'OUTSOURCED_DEVELOPMENT', 'Outsourced development', [

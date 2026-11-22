@@ -17,7 +17,7 @@ export function line(entityId: string, code: number, debit: number, credit: numb
 }
 
 export function tickOf(state: SeasonState): Tick {
-  return (state.day * TICKS_PER_DAY) as Tick;
+  return (state.day * TICKS_PER_DAY + (state.hour ?? 0)) as Tick;
 }
 
 export function post(state: SeasonState, draft: JournalEntryDraft): void {

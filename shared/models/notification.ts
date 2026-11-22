@@ -14,6 +14,13 @@ export const NOTIFICATION_KINDS = [
   'event',
   'season_ending',
   'season_ended',
+  // Round 4: founder needs and the social layer.
+  'burnout',
+  'friend_request',
+  'partnership',
+  'founder_loan',
+  'hostile_action',
+  'social',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

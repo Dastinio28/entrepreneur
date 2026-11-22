@@ -5,6 +5,7 @@
 import type { AiProfileId, RoleId, SegmentId } from '../../../../shared/constants/catalog-ids.ts';
 import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
 import type { NotificationKind, NotificationSeverity } from '../../../../shared/models/notification.ts';
+import type { FounderActivityId } from '../../../../shared/schemas/data/founder-needs.ts';
 import type { Ledger } from '../finance/ledger.ts';
 import type { RngState } from '../random/prng.ts';
 
@@ -230,6 +231,127 @@ export interface SeasonState {
   hireOffers: HireOffer[];
   /** Notifications of the human participants, oldest first, capped per participant. Absent in older saves. */
   notifications: StoredNotification[];
+  /** Hour of the current day (0-23); the season advances one hour per tick (`tick = day * 24 + hour`). Absent = 0. */
+  hour?: number;
+  /** Founder needs, one record per participant; created by the first hourly step (absent in daily-only runs and older saves). */
+  founders?: FounderState[];
+  /** Relations, reputation, partnerships, founder loans and hostile actions; created on first use. */
+  social?: SocialState;
+}
+
+export type FounderActivity = FounderActivityId;
+
+/** A founder's body and mind (ECONOMY_RULES 32). Needs are integers 0-100. */
+export interface FounderState {
+  readonly participantId: string;
+  /** Home in the city layout (`homes[slot]`): the seat's index in the season. */
+  readonly homeSlot: number;
+  energy: number;
+  physical: number;
+  mental: number;
+  activity: FounderActivity;
+  placeId: string | null;
+  workedHoursToday: number;
+  sleptHoursToday: number;
+  /** Effective work of the current day in milli-hours (hours worked × need multiplier). */
+  workMilliToday: number;
+  /** Effective work of the previous day, kept for the view (productivity of yesterday). */
+  lastDayWorkMilli: number;
+  /** Consecutive hours with energy under the burnout threshold. */
+  lowEnergyHours: number;
+  /** First day the founder may work again after a burnout; null when not in burnout. */
+  burnoutUntilDay: number | null;
+  /** Day the founder last met clients (MEET_CLIENTS), null if never. */
+  meetClientsDay: number | null;
+}
+
+export type PartnershipKind = 'co_marketing' | 'referral';
+export type PartnershipStatus = 'proposed' | 'active' | 'ended' | 'declined' | 'expired';
+
+export interface Partnership {
+  readonly id: string;
+  readonly kind: PartnershipKind;
+  readonly proposerId: string;
+  readonly partnerId: string;
+  readonly days: number;
+  /** Co-marketing: total budget, half paid by each side on acceptance. 0 for referral. */
+  readonly budgetCents: number;
+  status: PartnershipStatus;
+  readonly createdDay: number;
+  readonly expiresDay: number;
+  startDay: number | null;
+  endsDay: number | null;
+  /** Referral: fractional referred customers carried per receiving company id, in milli-customers. */
+  carryMilli?: Record<string, number>;
+}
+
+export type FounderLoanStatus = 'offered' | 'active' | 'repaid' | 'defaulted' | 'declined' | 'expired';
+
+export interface FounderLoan {
+  readonly id: string;
+  readonly lenderId: string;
+  readonly borrowerId: string;
+  readonly amountCents: number;
+  readonly rateBp: number;
+  readonly termDays: number;
+  /** True when the lender lends personal cash, false for company cash. */
+  readonly fromPersonal: boolean;
+  /** Ledger entity that lends (the lender's person or company) and the borrowing company. */
+  readonly lenderEntityId: string;
+  readonly borrowerCompanyId: string;
+  status: FounderLoanStatus;
+  outstandingCents: number;
+  readonly installments: number;
+  installmentsPaid: number;
+  readonly expiresDay: number;
+  startDay: number | null;
+  nextDueDay: number | null;
+}
+
+export type HostileKind = 'poach' | 'smear' | 'price_war';
+export type HostileStatus = 'pending' | 'active' | 'succeeded' | 'failed' | 'ended';
+
+export interface HostileAction {
+  readonly id: string;
+  readonly kind: HostileKind;
+  readonly byId: string;
+  readonly targetId: string;
+  status: HostileStatus;
+  readonly startTick: number;
+  /** Poach: tick the attempt resolves. */
+  readonly resolvesTick: number | null;
+  /** Smear and price war: last day of the effect. */
+  endsDay: number;
+  readonly employeeId: string | null;
+  readonly salaryCents: number;
+  retentionBonusCents: number;
+  readonly budgetCents: number;
+  prBudgetCents: number;
+  /** Smear: daily relative awareness loss in bp after the PR response. */
+  effectBp: number;
+  readonly segmentId: SegmentId | null;
+}
+
+export interface FeedItem {
+  readonly day: number;
+  readonly hour: number;
+  readonly text: string;
+  readonly kind: string;
+}
+
+export interface SocialState {
+  /** Pair key `a|b` (ids sorted) -> relation score -100..+100. Absent pairs are 0. */
+  relations: Record<string, number>;
+  /** `actor>target:kind` -> first tick the interaction is allowed again. */
+  cooldowns: Record<string, number>;
+  friendRequests: { readonly fromId: string; readonly toId: string; readonly expiresDay: number }[];
+  peaceProposals: { readonly fromId: string; readonly toId: string; readonly expiresDay: number }[];
+  partnerships: Partnership[];
+  founderLoans: FounderLoan[];
+  hostile: HostileAction[];
+  /** Participant id -> public reputation 0-100 (absent = the starting value). */
+  reputation: Record<string, number>;
+  feed: FeedItem[];
 }
 
 export const DAYS_PER_MONTH = 30;

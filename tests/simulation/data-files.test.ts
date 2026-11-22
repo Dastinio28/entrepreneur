@@ -73,9 +73,12 @@ describe('data and rules files: schema validation', () => {
   });
 
   it('keeps data and rules files English-only (ASCII text)', () => {
+    // The city layout is shared with the client UI and may spell English loanwords with accents ("Café").
+    const accentsAllowed = new Set(['data/world/city_layout.json']);
     for (const entry of DATA_FILE_SCHEMAS) {
+      const pattern = accentsAllowed.has(entry.path) ? /^[\x20-\x7EÀ-ÿ]*$/ : /^[\x20-\x7E]*$/;
       for (const { path, text } of collectStrings(readJson(entry.path))) {
-        expect(/^[\x20-\x7E]*$/.test(text), `${entry.path} ${path} contains non-ASCII text`).toBe(true);
+        expect(pattern.test(text), `${entry.path} ${path} contains non-ASCII text`).toBe(true);
       }
     }
   });
@@ -231,11 +234,12 @@ describe('cross-file checks', () => {
     const standard = byId.get('standard');
     const blitz = byId.get('blitz');
     const testPreset = byId.get('test');
-    expect(standard?.msPerTick).toBe(150_000);
+    // Round 4: one game day = 5 real minutes, a 24-month season = 60 real hours.
+    expect(standard?.msPerTick).toBe(12_500);
     expect(blitz?.msPerTick).toBe(5000);
     expect(testPreset?.msPerTick).toBeNull();
     const dayMs = 24 * 60 * 60 * 1000;
-    expect((ticks(24) * 150_000) / dayMs).toBe(30);
+    expect((ticks(24) * 12_500) / (60 * 60 * 1000)).toBe(60);
     expect((ticks(24) * 5000) / dayMs).toBe(1);
     for (const p of presets) {
       expect(p.durationMonths).toBe(24);
