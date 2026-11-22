@@ -2,7 +2,7 @@
  * Local server entry point: `npm run server`.
  * Env:
  * - ENTREPRENEUR_PORT (default 7420) and ENTREPRENEUR_HOST (bind address, default 127.0.0.1; the
- *   "Host a game" script sets 0.0.0.0 so friends on the network can join);
+ *   game's "Host for friends" mode sets 0.0.0.0 so friends on the network can join);
  * - ENTREPRENEUR_MS_PER_DAY: real ms per game day (default 300000 = 5 minutes; one game hour is one
  *   tick of 12.5 s); ENTREPRENEUR_SEASON_DAYS: season length in game days (default 720 = 60 real hours);
  * - ENTREPRENEUR_SEATS: human seats (default 3, at most 8); ENTREPRENEUR_REGISTRATION_DAYS: game days
@@ -12,7 +12,9 @@
  * - ENTREPRENEUR_LEGACY_LOGIN (`1` default: the name + secret login stays available; `0` = email
  *   accounts only);
  * - ENTREPRENEUR_WORLD_GATES (`1` default: hiring, loans, investors, marketing, outsourcing and client
- *   meetings must be done at their place in the city; `0` turns the location gates off).
+ *   meetings must be done at their place in the city; `0` turns the location gates off);
+ * - ENTREPRENEUR_PARENT_PID: set by the game when it starts its bundled server (LocalServer autoload);
+ *   the server saves and exits by itself within 2 s once that process is gone.
  */
 import { join } from 'node:path';
 import { GameServer } from './networking/game-server.ts';
@@ -48,3 +50,15 @@ const shutdown = () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+const parentPid = Number(process.env.ENTREPRENEUR_PARENT_PID ?? '');
+if (Number.isInteger(parentPid) && parentPid > 0) {
+  setInterval(() => {
+    try {
+      process.kill(parentPid, 0); // signal 0: only checks that the game process still exists
+    } catch {
+      console.log('The game that started this server has closed: saving and stopping.');
+      shutdown();
+    }
+  }, 2000).unref();
+}

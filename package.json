@@ -19,7 +19,8 @@
     "sim": "node tools/sim.ts",
     "server": "node server/src/main.ts",
     "build:windows": "node tools/godot.mjs --headless --path client --export-release \"Windows Desktop\" ../build/windows/ENTREPRENEUR.exe",
-    "net:smoke": "node tools/net-smoke.mjs"
+    "net:smoke": "node tools/net-smoke.mjs",
+    "package:windows": "node tools/package-windows.mjs"
   },
   "dependencies": {
     "ws": "^8.23.0",

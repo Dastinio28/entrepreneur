@@ -23,6 +23,7 @@ buses/default_bus_layout="res://default_bus_layout.tres"
 [autoload]
 
 AudioManager="*res://scripts/audio/audio_manager.gd"
+LocalServer="*res://scripts/core/local_server.gd"
 
 [display]
 
