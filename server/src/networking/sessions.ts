@@ -1,9 +1,15 @@
 /**
- * Seat login and session tokens for the local server. A name owns one seat for the whole season,
- * protected by its secret (stored as a SHA-256 hash). Session tokens are random, held in memory
- * only, and a new login invalidates the previous token of the same seat.
+ * Seats and session tokens. Two ways to hold a seat:
+ * - Email accounts (`auth/accounts.ts`): a bearer token is validated against the global database
+ *   and mapped to the account's seat in the current season (`account_seats`). Seats are claimed
+ *   lazily, so a token that survives a season roll gets a seat in the new season.
+ * - Legacy local login (`login(name, secret)`, dev flag `ENTREPRENEUR_LEGACY_LOGIN`): a name owns one
+ *   seat for the whole season, protected by its secret (SHA-256 hash). Tokens are random, held in
+ *   memory only, and a new login invalidates the previous token of the same seat.
+ * All seat-claiming rules live in `claimSeat`, the single place to adapt when seat allocation changes.
  */
 import { randomBytes } from 'node:crypto';
+import type { AuthService } from '../auth/accounts.ts';
 import { hashSecret, secretMatches } from '../persistence/global-store.ts';
 import type { SeasonRuntime } from './season-runtime.ts';
 
@@ -20,14 +26,57 @@ export class Sessions {
   private readonly failures = new Map<string, { fails: number; lockedUntil: number }>();
   private readonly runtime: () => SeasonRuntime;
   private readonly now: () => number;
+  private readonly auth: AuthService | undefined;
 
-  constructor(runtime: () => SeasonRuntime, now: () => number = Date.now) {
+  constructor(runtime: () => SeasonRuntime, now: () => number = Date.now, auth?: AuthService) {
     this.runtime = runtime;
     this.now = now;
+    this.auth = auth;
   }
 
+  /** The seat behind a bearer token: a legacy token, or a valid account session. */
   participantOf(token: string): string | undefined {
-    return this.tokens.get(token);
+    const legacy = this.tokens.get(token);
+    if (legacy !== undefined) return legacy;
+    const identity = this.auth?.validate(token);
+    if (identity === undefined) return undefined;
+    return this.seatOfAccount(identity.userId, identity.displayName);
+  }
+
+  /**
+   * The seat an account holds in the current season, claiming a free human seat on first use.
+   * Undefined when the account has no seat and none is free.
+   */
+  seatOfAccount(userId: string, displayName: string): string | undefined {
+    const runtime = this.runtime();
+    const seasonId = runtime.season.seasonId;
+    const existing = runtime.global.db.get<{ participant_id: string }>('SELECT participant_id FROM account_seats WHERE season_id = ? AND user_id = ?', seasonId, userId);
+    let participantId = existing?.participant_id;
+    if (participantId === undefined) {
+      const seat = this.claimSeat();
+      if (seat === undefined) return undefined;
+      participantId = seat;
+      const taken = new Set(runtime.accountList().map((a) => a.name.toLowerCase()));
+      let name = displayName;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${displayName.slice(0, 20)} ${n}`;
+      runtime.global.db.transaction(() => {
+        runtime.addAccount({ participantId: seat, name, secretHash: `account:${userId}` });
+        runtime.global.db.run('INSERT INTO account_seats (season_id, user_id, participant_id, created_at_ms) VALUES (?, ?, ?, ?)', seasonId, userId, seat, this.now());
+      });
+    }
+    const participant = runtime.season.participants.find((p) => p.id === participantId);
+    if (participant === undefined) return undefined;
+    // Season history follows the account id (read by view.ts through the participant record).
+    (participant as { accountId?: string }).accountId = userId;
+    participant.connected = true;
+    return participantId;
+  }
+
+  /** The first human seat nobody holds, or undefined when the season is full. */
+  private claimSeat(): string | undefined {
+    const runtime = this.runtime();
+    const taken = new Set(runtime.accountList().map((x) => x.participantId));
+    return runtime.season.participants.find((p) => p.kind === 'human' && !taken.has(p.id))?.id;
   }
 
   clear(): void {
@@ -51,10 +100,9 @@ export class Sessions {
       }
       this.failures.delete(key);
     } else {
-      const taken = new Set(runtime.accountList().map((x) => x.participantId));
-      const seat = runtime.season.participants.find((p) => p.kind === 'human' && !taken.has(p.id));
+      const seat = this.claimSeat();
       if (seat === undefined) return { ok: false, code: 'SEASON_FULL', message: 'No free seat in this season' };
-      account = { participantId: seat.id, name: clean, secretHash: hashSecret(secret) };
+      account = { participantId: seat, name: clean, secretHash: hashSecret(secret) };
       runtime.addAccount(account);
     }
     for (const [t, pid] of this.tokens) if (pid === account.participantId) this.tokens.delete(t);
