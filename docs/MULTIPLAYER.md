@@ -215,3 +215,15 @@ Godot's `JSON.parse` returns every number as `float`. Rules for the client:
 | Lifecycle | Registration while open, AI fill on start, no late join, end, archive, next season created |
 | Time sync | Offset estimation with simulated latency; interpolated clock never runs ahead of confirmed ticks |
 | Godot client | Decoding of every message fixture, `int()` casts of money and ticks, string ids, serialization of commands without decimals |
+
+## Implementation status (2026-11-22)
+
+v1 server: `server/src/networking/game-server.ts` (`npm run server`, port 7420, 127.0.0.1 only).
+Endpoints `POST /login {name, secret}`, `GET /state`, `POST /command`, `GET /health`. Bodies are
+capped at 16 KB, malformed JSON gets 400, missing or stale tokens 401, refused commands 422 with a
+code. A new login invalidates the previous token. The clock (`ENTREPRENEUR_MS_PER_DAY`, default
+5,000 ms per game day) runs only on the server; autosave every 10 days and on shutdown; on restart
+the server resumes the saved season; at the end it archives the rankings and opens a new season.
+The Godot client (`client/scripts/net/api_client.gd`) polls `/state` every second and reconnects
+transparently after a server restart. Tests: `tests/multiplayer/game-server.test.ts` (3 clients,
+invalid commands, reconnection, restart without loss, season end and archive).

@@ -1,4 +1,4 @@
-Status: Phase 0 — 2026-11-21 — living document
+Status: Phases 1–5 v1 — 2026-11-22 — living document
 
 # ENTREPRENEUR — Roadmap
 
@@ -11,12 +11,12 @@ never a pile of untested code. A phase is done only when its "Done when" list is
 | Phase | Goal | Status |
 |---|---|---|
 | 0 — Foundation | Environment, stack decision, docs, structure, economic data models, toolchain | **Done** (2026-11-21) |
-| 1 — 3D prototype | Character, camera, home office, street block, interaction, desk computer shell | **Next — Milestone M1** |
-| 2 — Economic prototype | Season simulation core, company → product → customers → revenue/expenses, dashboard | Planned |
-| 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | Planned |
-| 4 — AI competitors | Five AI profiles playing through the same command pipeline | Planned |
-| 5 — Seasonal competition | Season lifecycle, registration, human/AI fill, rankings, archive, history | Planned |
-| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | Planned |
+| 1 — 3D prototype | Character, camera, home office, street block, interaction, desk computer shell | **Playable v1** (2026-11-22): office + street, founder, computer UI on live server; animations, settings menu, FPS capture pending |
+| 2 — Economic prototype | Season simulation core, company → product → customers → revenue/expenses, dashboard | **v1 done** (2026-11-22): day-step engine, ledger postings, dashboard in the computer; outsourcing and financing pending |
+| 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **v1 done** (2026-11-22) over HTTP/JSON polling, tested with 3 clients, reconnection and restart |
+| 4 — AI competitors | Five AI profiles playing through the same command pipeline | **v1 done** (2026-11-22): rule-based, deterministic, constraint-tested |
+| 5 — Seasonal competition | Season lifecycle, registration, human/AI fill, rankings, archive, history | **v1 done** (2026-11-22): 8 seats, rankings + 5 secondary, archive, automatic new season |
+| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | Partial: events wired, JSON persistence; polish, balancing, SQLite, onboarding pending |
 | 7 — Release candidate | Test hardening, load and security tests, performance, Windows build, deployment | Planned |
 
 Phases 1 (client only) and 2 (server only) touch disjoint code and can be developed in parallel.
@@ -156,3 +156,24 @@ Defaults apply until the owner decides otherwise.
 | Paid 3D asset pack | No; CC0 only for the MVP |
 | Remote Git backup (private repository) | Not created yet |
 | Hosting for the first online test | Hetzner CAX11 or CX23 (≈ €6/month) — only when the owner approves |
+
+## Night run 2026-11-22 — what was built and the default decisions
+
+Decided by default (night of 22/11), all reversible:
+- The engine steps one game day (24 ticks) at a time; hourly processes of ECONOMY_RULES are
+  aggregated per day (`server/src/simulation/season/engine.ts`).
+- Transport v1 is HTTP/JSON with 1 s polling on 127.0.0.1 (`server/src/networking/game-server.ts`):
+  Node 24 has no built-in WebSocket server and a day-based simulation does not need push. The
+  command/state contract is unchanged if WebSocket replaces it.
+- Persistence v1 is a versioned JSON snapshot written atomically; the ledger is stored as its
+  journal and re-posted on load (`server/src/persistence/season-store.ts`). SQLite stays the
+  Phase 6 target.
+- Accounts v1: a display name plus a client-generated secret (hashed on the server) reserves a
+  human seat for the season; human seats are fixed when the season is created (default 3) and AI
+  fills the other 5.
+- Not simulated yet (commands refused as unknown, no fake UI): outsourced development, financing
+  (investors, loans), salary changes. Events that depend on financing never trigger.
+
+Next steps: animations and settings menu (Phase 1), financing and outsourcing (Phase 2),
+balancing pass with `npm run sim`, SQLite persistence, load and security tests, Windows export
+(export templates 4.7.2 from the official GitHub release).

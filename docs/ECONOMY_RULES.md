@@ -796,3 +796,20 @@ Data files:
 27. Event effect targets are valid; segment-scoped events carry only segment-capable targets; event ids unique.
 28. First and last names unique; salary ranges ordered (min below max).
 29. All strings in data files are English (ASCII) text.
+
+## Implementation status (2026-11-22)
+
+Implemented in `server/src/simulation/season/` with tests in `tests/simulation/season-engine.test.ts`:
+endowment, capital contribution, incorporation fee (4–5), ledger postings for every flow (6–8),
+monthly card billing with fees and invoices with receivables, collection and bad debt (10.1–10.2),
+hosting accrued to payables and paid the next month (10.4), payroll accrual and payment with
+overdue tracking and bankruptcy after 60 days (10.3, 21), development points, obsolescence and the
+quality curve (12, outsourcing excepted), prospects, multinomial-logit choice with outside option,
+first-mover bonus, conversion carries and quality-adjusted churn (13), marketing spend, awareness
+with diminishing returns and word of mouth, marketing-specialist efficiency (14), B2B sales
+coverage (15, simplified: no sales utility term), employees, productivity and the shared candidate
+pool (16), valuation v1 = net assets + ARR × multiple (19, simplified), events (22), rankings (23).
+
+Simplifications decided by default (night of 22/11): one engine step per game day; recruitment fee
+= one month of asking salary paid in cash; severance = one month of salary; income tax, loans and
+equity rounds not simulated yet.
