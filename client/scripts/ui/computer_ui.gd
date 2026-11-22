@@ -144,6 +144,7 @@ func _company_view(s: Dictionary) -> void:
 		var name_edit: LineEdit = LineEdit.new()
 		name_edit.placeholder_text = "Company name"
 		name_edit.custom_minimum_size.x = 320
+		name_edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_content.add_child(name_edit)
 		var amount: SpinBox = _euros_spin(1_000, 10_000, 8_000)
 		_content.add_child(_row([_label("Contribution (€)", 15, TEXT), amount]))
@@ -229,6 +230,7 @@ func _product_view(s: Dictionary) -> void:
 		var name_edit: LineEdit = LineEdit.new()
 		name_edit.placeholder_text = "Product name"
 		name_edit.custom_minimum_size.x = 320
+		name_edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_content.add_child(name_edit)
 		var checks: Array[CheckBox] = []
 		var row: HBoxContainer = HBoxContainer.new()
@@ -351,6 +353,8 @@ func _button(text: String, action: Callable) -> Button:
 	b.text = text
 	b.add_theme_font_size_override("font_size", 15)
 	b.pressed.connect(action)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.custom_minimum_size = Vector2(120, 34)
 	return b
 
 
@@ -368,7 +372,7 @@ func _row(children: Array) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 12)
 	for c: Control in children:
 		if c is Label:
-			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			c.custom_minimum_size.x = maxf(c.custom_minimum_size.x, 300.0)
 		row.add_child(c)
 	return row
 
