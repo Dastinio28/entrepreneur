@@ -47,8 +47,8 @@ static func place(parent: Node3D, path: String, pos: Vector3, yaw_deg: float = 0
 	holder.add_child(model)
 	if path.begins_with("furniture/"):
 		WorldPalette.apply(model, opts.get("recolor", {}))
-	elif path.begins_with("city/") or path.begins_with("cars/"):
-		WorldPalette.warm(model)
+	elif path.begins_with("city/") or path.begins_with("cars/") or path.begins_with("nature/"):
+		WorldPalette.warm(model, WindowGlow.kit_of(path))
 	if opts.has("colliders"):
 		for box_spec: Array in opts["colliders"]:
 			add_box_collider(holder, box_spec[0], box_spec[1])

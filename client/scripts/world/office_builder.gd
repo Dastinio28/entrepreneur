@@ -1,9 +1,11 @@
 class_name OfficeBuilder
 extends RefCounted
-## The founder's home office: an 8 m x 6 m room (x in [-4, 4], z in [-3, 3]) built from the
-## CC0 Kenney Furniture Kit at 2x scale. The street lies on the +z side, the desk with the
-## computer stands against the back wall (-z). Facing: a model's front looks along +z at yaw 0;
-## yaw 90 looks along +x, yaw 180 along -z, yaw 270 along -x.
+## The founder's home: an 8 m x 6 m studio (x in [-4, 4], z in [-3, 3]) built from the CC0 Kenney
+## Furniture Kit at 2x scale, with the work corner (desk and computer against the back wall, -z)
+## and a bed on the right. The street lies on the +z side; the door is the right-hand front piece.
+## Everything is in the local space of `root` (the home node, placed and turned by the city).
+## Facing: a model's front looks along +z at yaw 0; yaw 90 looks along +x, yaw 180 along -z,
+## yaw 270 along -x. `build_shell(true)` builds only the closed exterior used for the neighbours.
 
 const S: float = 2.0
 const HALF_X: float = 4.0
@@ -11,8 +13,13 @@ const HALF_Z: float = 3.0
 const WALL_HEIGHT: float = 2.58
 const DESK_Y: float = 0.77
 const FACADE: Color = Color("#2F4A6B")
+const ROOF_Y: float = WALL_HEIGHT + 0.08
+## Local x of the door opening in the front wall (the right-hand wall piece).
+const DOOR_X: float = 3.0
 
 var root: Node3D
+## Trim colour of the window frames and door (varies per home).
+var facade: Color = FACADE
 ## Centre of the desk screens (world space): where the interaction prompt and camera look.
 var computer_position: Vector3 = Vector3(-1.8, 1.1, -2.7)
 ## Chair seat: where the founder sits while using the computer.
@@ -21,18 +28,26 @@ var seat_yaw_deg: float = 180.0
 var screen_material: StandardMaterial3D
 ## Meshes that glow when the computer is the focused interactable.
 var computer_meshes: Array[MeshInstance3D] = []
+## Where the founder lies down (mattress height) and the way the body faces (feet toward +z).
+var bed_position: Vector3 = Vector3(2.6, 0.62, -1.6)
+var bed_yaw_deg: float = 0.0
+## Meshes that glow when the bed is the focused interactable.
+var bed_meshes: Array[MeshInstance3D] = []
 var lights: Array[Light3D] = []
+## The flat roof (hidden while the founder is inside, see RoofFader).
+var roof: MeshInstance3D
 
 
 func _init(parent: Node3D) -> void:
 	root = parent
 
 
+## The full home: shell, furniture, bed, lights.
 func build() -> void:
-	_shell()
-	_coping()
+	build_shell(false)
 	_sign()
 	_work_corner()
+	_bedroom()
 	_shelving()
 	_books()
 	_lounge()
@@ -42,13 +57,37 @@ func build() -> void:
 	_lighting()
 
 
+## Floor, walls, coping and roof. `closed` (the neighbours' homes) shuts the door and makes the
+## windows opaque glass that glows at night instead of showing an empty room.
+func build_shell(closed: bool) -> void:
+	_shell(closed)
+	_coping()
+	_roof()
+	if closed:
+		_closed_door()
+
+
+static var _floor_cache: StandardMaterial3D
+
+
+static func _floor_material() -> StandardMaterial3D:
+	if _floor_cache == null:
+		_floor_cache = StandardMaterial3D.new()
+		_floor_cache.albedo_texture = ProceduralTextures.oak_planks(Color("#A8825B"))
+		_floor_cache.uv1_scale = Vector3((2.0 * HALF_X + 0.4) / 2.0, (2.0 * HALF_Z + 0.4) / 2.0, 1.0)
+		_floor_cache.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_floor_cache.roughness = 0.5
+		_floor_cache.metallic_specular = 0.6
+	return _floor_cache
+
+
 func _put(path: String, x: float, z: float, yaw: float = 0.0, y: float = 0.0, opts: Dictionary = {}) -> Node3D:
 	var merged: Dictionary = {"scale": S}
 	merged.merge(opts, true)
 	return AssetLibrary.place(root, path, Vector3(x, y, z), yaw, merged)
 
 
-func _shell() -> void:
+func _shell(closed: bool = false) -> void:
 	# Floor: one collider, 2 m oak tiles on top.
 	var floor_body: StaticBody3D = StaticBody3D.new()
 	floor_body.name = "FloorCollider"
@@ -59,23 +98,21 @@ func _shell() -> void:
 	floor_body.add_child(floor_shape)
 	floor_body.position = Vector3(0.0, -0.2, 0.0)
 	root.add_child(floor_body)
-	var floor_mesh: MeshInstance3D = MeshInstance3D.new()
-	floor_mesh.name = "Floor"
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(2.0 * HALF_X + 0.4, 2.0 * HALF_Z + 0.4)
-	floor_mesh.mesh = plane
-	var floor_material: StandardMaterial3D = StandardMaterial3D.new()
-	floor_material.albedo_texture = ProceduralTextures.oak_planks(Color("#A8825B"))
-	floor_material.uv1_scale = Vector3((2.0 * HALF_X + 0.4) / 2.0, (2.0 * HALF_Z + 0.4) / 2.0, 1.0)
-	floor_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	floor_material.roughness = 0.5
-	floor_material.metallic_specular = 0.6
-	floor_mesh.material_override = floor_material
-	floor_mesh.position = Vector3(0.0, 0.002, 0.0)
-	root.add_child(floor_mesh)
+	if not closed:
+		var floor_mesh: MeshInstance3D = MeshInstance3D.new()
+		floor_mesh.name = "Floor"
+		var plane: PlaneMesh = PlaneMesh.new()
+		plane.size = Vector2(2.0 * HALF_X + 0.4, 2.0 * HALF_Z + 0.4)
+		floor_mesh.mesh = plane
+		floor_mesh.material_override = _floor_material()
+		floor_mesh.position = Vector3(0.0, 0.002, 0.0)
+		root.add_child(floor_mesh)
 	# Walls: finished faces lie on the room's boundary planes; thickness goes outside.
-	var wall_opts: Dictionary = {"anchor": "front", "solid": true, "recolor": {"metalDark": FACADE}}
-	var accent_wall: Dictionary = {"anchor": "front", "solid": true, "recolor": {"_defaultMat": Color("#3F4C60"), "metalDark": FACADE}}
+	var wall_opts: Dictionary = {"anchor": "front", "solid": true, "recolor": {"metalDark": facade}}
+	var accent_wall: Dictionary = {"anchor": "front", "solid": true, "recolor": {"_defaultMat": Color("#3F4C60"), "metalDark": facade}}
+	if closed:
+		wall_opts["recolor"]["glass"] = WorldPalette.OPAQUE_GLASS
+		accent_wall = wall_opts
 	for ix: int in range(4):
 		var x: float = -3.0 + 2.0 * ix
 		_put("furniture/wall", x, -HALF_Z, 0.0, 0.0, accent_wall if ix < 2 else wall_opts)
@@ -83,7 +120,7 @@ func _shell() -> void:
 			# The doorway piece keeps a 1 m opening: only the two jambs are solid.
 			var jamb: Array = [Vector3(0.5, WALL_HEIGHT, 0.18), Vector3(0.75, WALL_HEIGHT * 0.5, -0.09)]
 			var other_jamb: Array = [Vector3(0.5, WALL_HEIGHT, 0.18), Vector3(-0.75, WALL_HEIGHT * 0.5, -0.09)]
-			_put("furniture/wallDoorway", x, HALF_Z, 180.0, 0.0, {"anchor": "front", "colliders": [jamb, other_jamb], "recolor": {"metalDark": FACADE}})
+			_put("furniture/wallDoorway", DOOR_X, HALF_Z, 180.0, 0.0, {"anchor": "front", "colliders": [jamb, other_jamb], "recolor": {"metalDark": facade}})
 		else:
 			_put("furniture/wallWindow", x, HALF_Z, 180.0, 0.0, wall_opts)
 	_put("furniture/wall", -HALF_X, -2.0, 90.0, 0.0, wall_opts)
@@ -135,11 +172,25 @@ func _coping() -> void:
 	_box_mesh(Vector3(0.34, 0.08, 2.0 * HALF_Z + 0.5), Vector3(-HALF_X - 0.09, y, 0.0), cap_material)
 
 
+## Flat roof slab resting on the coping; its own mesh so it can be hidden from inside.
+func _roof() -> void:
+	roof = _box_mesh(Vector3(2.0 * HALF_X + 0.6, 0.18, 2.0 * HALF_Z + 0.6), Vector3(0.0, ROOF_Y + 0.09, 0.0), CityMaterials.get_material("roof"))
+	roof.name = "Roof"
+
+
+## A shut door panel in the doorway of the neighbours' homes.
+func _closed_door() -> void:
+	var door: MeshInstance3D = _box_mesh(Vector3(0.98, 2.1, 0.06), Vector3(DOOR_X, 1.05, HALF_Z + 0.05), CityMaterials.flat(Color("#5A3E2B"), 0.6))
+	door.name = "Door"
+	AssetLibrary.add_box_collider(root, Vector3(1.0, 2.1, 0.12), Vector3(DOOR_X, 1.05, HALF_Z + 0.05))
+
+
 func _work_corner() -> void:
 	_put("furniture/desk", -1.8, -2.61, 0.0, 0.0, {"solid": true})
 	_put("furniture/chairDesk", seat_position.x, seat_position.z + 0.08, 180.0, 0.0, {"recolor": {"carpet": Color("#2A2E35"), "metalMedium": Color("#8A9099")}})
 	for dx: float in [-0.42, 0.42]:
 		var screen: Node3D = _put("furniture/computerScreen", -1.8 + dx, -2.82, -dx * 36.0, DESK_Y)
+		screen.set_meta("dynamic", true)
 		_make_screen(screen)
 	_put("furniture/computerKeyboard", -1.8, -2.4, 0.0, DESK_Y)
 	_put("furniture/computerMouse", -1.2, -2.4, -8.0, DESK_Y)
@@ -148,6 +199,17 @@ func _work_corner() -> void:
 	_put("furniture/plantSmall2", -2.5, -2.4, 0.0, DESK_Y)
 	_put("furniture/rugRounded", -1.8, -1.75, 0.0, 0.0, {"recolor": {"carpet": Color("#6B7A90"), "carpetDarker": Color("#56647A")}})
 	_put("furniture/trashcan", -2.95, -2.7, 0.0, 0.0, {"solid": true})
+
+
+## The bed against the back wall on the right, a bedside table and its lamp.
+func _bedroom() -> void:
+	var bed: Node3D = _put("furniture/bedDouble", bed_position.x, -HALF_Z + 1.125, 0.0, 0.0, {"solid": true, "inset": 0.05, "recolor": {"carpet": Color("#3F4B5F"), "carpetWhite": Color("#ECE7DF")}})
+	bed.name = "Bed"
+	bed.set_meta("dynamic", true)
+	bed_meshes = AssetLibrary.meshes_of(bed)
+	_put("furniture/cabinetBedDrawerTable", 1.15, -2.75, 0.0, 0.0, {"solid": true})
+	_put("furniture/lampRoundTable", 1.15, -2.78, 0.0, 0.53)
+	_put("furniture/rugRectangle", bed_position.x, 0.05, 90.0, 0.0, {"recolor": {"carpet": Color("#D9CDBA"), "carpetDarker": Color("#B9A793")}})
 
 
 func _make_screen(screen: Node3D) -> void:
@@ -176,13 +238,8 @@ func _shelving() -> void:
 	var open_recolor: Dictionary = {"wood": Color("#D3AB7A")}
 	_put("furniture/bookcaseOpen", -0.4, z, 0.0, 0.0, {"solid": true, "recolor": open_recolor})
 	_put("furniture/bookcaseOpen", 0.4, z, 0.0, 0.0, {"solid": true, "recolor": open_recolor})
-	_put("furniture/bookcaseClosedWide", 1.6, z, 0.0, 0.0, {"solid": true})
-	_put("furniture/bookcaseOpen", 2.8, z, 0.0, 0.0, {"solid": true, "recolor": open_recolor})
-	_put("furniture/bookcaseOpen", 3.6, z, 0.0, 0.0, {"solid": true, "recolor": open_recolor})
-	_put("furniture/radio", 1.2, z, 8.0, 1.58)
-	_put("furniture/plantSmall1", 2.0, z, 0.0, 1.58)
 	_put("furniture/books", 0.2, z, 0.0, 1.76)
-	_put("furniture/books", 3.6, z, -8.0, 1.76)
+	_put("furniture/plantSmall1", -0.55, z, 0.0, 1.76)
 
 
 ## Fills the shelves with rows of books (one MultiMesh, one draw call). Deterministic.
@@ -192,7 +249,6 @@ func _books() -> void:
 	var palette: Array[Color] = [Color("#C46A49"), Color("#4C8DFF"), Color("#E8A33D"), Color("#3F4B5F"), Color("#EDE8E0"), Color("#5E9E6B"), Color("#8E5A7C"), Color("#2A2E35")]
 	var cases: Array = [
 		[-0.8, 0.0, [0.26, 0.74, 1.22]], [0.0, 0.8, [0.26, 0.74, 1.22, 1.70]],
-		[0.8, 2.4, [0.14, 0.62]], [2.4, 3.2, [0.26, 0.74, 1.22]], [3.2, 4.0, [0.26, 0.74, 1.22, 1.70]],
 	]
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
@@ -237,26 +293,26 @@ func _books() -> void:
 	root.add_child(books)
 
 
+## Sofa corner on the left (facing the room), armchair and a floor lamp by the bed.
 func _lounge() -> void:
-	_put("furniture/rugRectangle", 2.3, 0.35, 90.0, 0.0, {"recolor": {"carpet": Color("#D9CDBA"), "carpetDarker": Color("#B9A793")}})
-	_put("furniture/loungeSofa", 3.55, 0.35, 270.0, 0.0, {"solid": true, "recolor": {"carpet": Color("#3F4B5F")}})
-	_put("furniture/pillow", 3.5, -0.2, 258.0, 0.42, {"recolor": {"carpet": Color("#E8A33D")}})
-	_put("furniture/pillowBlue", 3.5, 0.95, 282.0, 0.42, {"recolor": {"carpetBlue": Color("#C46A49")}})
-	_put("furniture/tableCoffee", 2.2, 0.35, 90.0, 0.0, {"solid": true})
-	_put("furniture/lampRoundFloor", 3.65, 1.8, 0.0, 0.0, {"solid": true})
-	_put("furniture/loungeChair", -3.3, 1.55, 60.0, 0.0, {"solid": true, "recolor": {"carpet": Color("#C46A49")}})
-	_put("furniture/sideTable", -3.65, 0.35, 90.0, 0.0, {"solid": true})
-	_put("furniture/lampRoundTable", -3.65, 0.35, 0.0, 0.76)
+	_put("furniture/rugRectangle", -2.35, 1.05, 90.0, 0.0, {"recolor": {"carpet": Color("#9AA7B8"), "carpetDarker": Color("#7D8A9C")}})
+	_put("furniture/loungeSofa", -3.55, 1.05, 90.0, 0.0, {"solid": true, "recolor": {"carpet": Color("#3F4B5F")}})
+	_put("furniture/pillow", -3.5, 0.5, 78.0, 0.42, {"recolor": {"carpet": Color("#E8A33D")}})
+	_put("furniture/pillowBlue", -3.5, 1.65, 102.0, 0.42, {"recolor": {"carpetBlue": Color("#C46A49")}})
+	_put("furniture/tableCoffee", -2.3, 1.05, 90.0, 0.0, {"solid": true})
+	_put("furniture/loungeChair", -0.9, 2.15, 210.0, 0.0, {"solid": true, "recolor": {"carpet": Color("#C46A49")}})
+	_put("furniture/sideTable", -3.65, -0.45, 90.0, 0.0, {"solid": true})
+	_put("furniture/lampRoundTable", -3.65, -0.45, 0.0, 0.76)
+	_put("furniture/lampRoundFloor", 3.65, 0.35, 0.0, 0.0, {"solid": true})
 
 
 func _entry_and_corners() -> void:
 	_put("furniture/pottedPlant", -3.55, -2.45, 0.0, 0.0, {"solid": true})
 	_put("furniture/pottedPlant", 1.2, 2.55, 0.0, 0.0, {"solid": true})
 	_put("furniture/pottedPlant", -3.6, 2.55, 0.0, 0.0, {"solid": true})
-	_put("furniture/coatRackStanding", 3.65, 2.5, 0.0, 0.0, {"solid": true})
-	_put("furniture/cardboardBoxClosed", -3.45, -1.4, 20.0, 0.0, {"solid": true})
-	_put("furniture/cardboardBoxClosed", -3.35, -0.85, -10.0, 0.0, {"solid": true})
-	_put("furniture/cardboardBoxClosed", -3.45, -1.4, 5.0, 0.56)
+	_put("furniture/coatRackStanding", 2.0, 2.6, 0.0, 0.0, {"solid": true})
+	_put("furniture/cardboardBoxClosed", -3.45, -1.35, 20.0, 0.0, {"solid": true})
+	_put("furniture/cardboardBoxClosed", -3.45, -1.35, 5.0, 0.56)
 
 
 func _whiteboard() -> void:
@@ -326,10 +382,11 @@ func _wall_art() -> void:
 
 func _lighting() -> void:
 	_light(Vector3(-2.45, 1.25, -2.7), Color("#FFC98A"), 0.9, 3.2)
-	_light(Vector3(3.65, 1.6, 1.8), Color("#FFC98A"), 1.0, 4.5)
-	_light(Vector3(-3.65, 1.0, 0.35), Color("#FFC98A"), 0.6, 3.0)
+	_light(Vector3(3.65, 1.6, 0.35), Color("#FFC98A"), 1.0, 4.5)
+	_light(Vector3(-3.65, 1.0, -0.45), Color("#FFC98A"), 0.6, 3.0)
+	_light(Vector3(1.15, 0.95, -2.75), Color("#FFC98A"), 0.5, 2.6)
 	_light(Vector3(-1.8, 1.2, -2.3), WorldPalette.ACCENT, 0.5, 2.4)
-	# Soft fill so the open-roof room never goes muddy (stands in for bounced light).
+	# Soft fill so the room never goes muddy (stands in for bounced light).
 	_light(Vector3(0.0, 2.3, 0.0), Color("#FFF1DC"), 0.5, 9.0)
 
 

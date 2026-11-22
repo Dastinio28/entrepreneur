@@ -16,6 +16,8 @@ const ACCENT: Color = Color("#4C8DFF")
 const TERRACOTTA: Color = Color("#C46A49")
 const SAND: Color = Color("#D9CDBA")
 const WARM_TINT: Color = Color(1.06, 0.99, 0.9)
+## Recolour "glass" with this for opaque tinted glass that glows at night (closed homes).
+const OPAQUE_GLASS: Color = Color("#2E3B4C")
 
 const DEFAULTS: Dictionary = {
 	"wood": OAK,
@@ -52,9 +54,10 @@ static func apply(model: Node, overrides: Dictionary = {}) -> void:
 			mi.set_surface_override_material(i, _graded(source as BaseMaterial3D, key, color))
 
 
-## Warm tint for the city and car kits (their colour atlases lean cold and grey); one cached
-## material per source material.
-static func warm(model: Node) -> void:
+## Warm tint for the city, nature and car kits (their colour atlases lean cold and grey). Models
+## of one kit share one material per atlas (or per flat colour), so merged city cells keep few
+## surfaces. `glow_kit` names a building kit whose windows light up at night (WindowGlow).
+static func warm(model: Node, glow_kit: String = "") -> void:
 	for mi: MeshInstance3D in AssetLibrary.meshes_of(model):
 		if mi.mesh == null:
 			continue
@@ -62,14 +65,25 @@ static func warm(model: Node) -> void:
 			var source: Material = mi.mesh.surface_get_material(i)
 			if not (source is BaseMaterial3D):
 				continue
-			var cache_key: String = "warm:%d" % source.get_instance_id()
+			var cache_key: String = "warm:%s:%s" % [_share_key(source as BaseMaterial3D), glow_kit]
 			if not _material_cache.has(cache_key):
 				var tinted: StandardMaterial3D = (source as BaseMaterial3D).duplicate() as StandardMaterial3D
-				tinted.albedo_color = WARM_TINT
+				tinted.albedo_color = (source as BaseMaterial3D).albedo_color * WARM_TINT
 				tinted.roughness = 0.85
 				tinted.metallic_specular = 0.3
+				if glow_kit != "":
+					WindowGlow.enable(tinted, glow_kit)
 				_material_cache[cache_key] = tinted
 			mi.set_surface_override_material(i, _material_cache[cache_key])
+
+
+## Materials that look the same share one key: same name, same atlas, same flat colour.
+static func _share_key(source: BaseMaterial3D) -> String:
+	var texture: Texture2D = source.albedo_texture
+	var texture_key: String = ""
+	if texture != null:
+		texture_key = texture.resource_path if texture.resource_path != "" else str(texture.get_instance_id())
+	return "%s|%s|%s" % [source.resource_name, texture_key, source.albedo_color.to_html()]
 
 
 static func _graded(source: BaseMaterial3D, key: String, color: Variant) -> StandardMaterial3D:
@@ -84,11 +98,17 @@ static func _graded(source: BaseMaterial3D, key: String, color: Variant) -> Stan
 	m.metallic_specular = 0.35
 	match key:
 		"glass":
-			m.albedo_color = Color(0.72, 0.86, 0.95, 0.22)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.roughness = 0.04
-			m.metallic_specular = 0.8
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			if color is Color:
+				# Opaque tinted glass of a closed home: glows warm at night.
+				m.roughness = 0.15
+				m.metallic_specular = 0.8
+				WindowGlow.register(m)
+			else:
+				m.albedo_color = Color(0.72, 0.86, 0.95, 0.22)
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.roughness = 0.04
+				m.metallic_specular = 0.8
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		"lamp":
 			m.albedo_color = Color("#FFE9C2")
 			m.emission_enabled = true

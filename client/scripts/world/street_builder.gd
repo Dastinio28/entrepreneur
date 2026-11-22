@@ -164,7 +164,7 @@ func _traffic() -> void:
 	var lanes: Array = [["cars/sedan-sports", ROAD_Z - 0.3, -1.0, 4.5, 20.0], ["cars/suv-luxury", ROAD_Z + 2.1, 1.0, 4.0, -18.0]]
 	for lane: Array in lanes:
 		var car: TrafficCar = TrafficCar.new()
-		car.setup(str(lane[0]), float(lane[1]), float(lane[2]), float(lane[3]), float(lane[4]), STREET_HALF_LENGTH + 4.0)
+		car.setup(str(lane[0]), Vector3(float(lane[4]), 0.0, float(lane[1])), "x", float(lane[2]), float(lane[3]), -(STREET_HALF_LENGTH + 4.0), STREET_HALF_LENGTH + 4.0)
 		root.add_child(car)
 
 
