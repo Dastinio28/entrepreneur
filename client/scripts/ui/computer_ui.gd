@@ -271,6 +271,7 @@ func select_app(app_id: String, animate: bool = true) -> void:
 	(_dock_buttons[app_id] as Button).button_pressed = true
 	if changed:
 		_scroll.scroll_vertical = 0
+		app.animate_in = true
 	_render(true)
 	if animate and changed and is_inside_tree():
 		UIKit.fade_in(_pages, UITheme.MOTION_BASE)

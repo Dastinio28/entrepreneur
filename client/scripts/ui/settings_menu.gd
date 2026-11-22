@@ -7,7 +7,7 @@ signal resumed
 var settings: GameSettings
 var _sensitivity: HSlider
 var _volume: HSlider
-var _fullscreen: CheckButton
+var _fullscreen: Button
 
 
 func setup(s: GameSettings) -> void:
@@ -34,10 +34,9 @@ func setup(s: GameSettings) -> void:
 	box.add_child(_field("Mouse sensitivity", _sensitivity))
 	_volume = _slider(0.0, 1.0, 0.05, s.master_volume)
 	box.add_child(_field("Master volume", _volume))
-	_fullscreen = CheckButton.new()
-	_fullscreen.text = "Fullscreen"
-	_fullscreen.button_pressed = s.fullscreen
-	box.add_child(_fullscreen)
+	_fullscreen = UIKit.chip("Fullscreen", s.fullscreen)
+	_fullscreen.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(_field("Display", _fullscreen))
 	var row: HBoxContainer = UIKit.hbox(UITheme.S12)
 	row.add_child(UIKit.button("Resume", "PrimaryButton", "", close))
 	row.add_child(UIKit.button("Quit to desktop", "DangerButton", "power", _quit))

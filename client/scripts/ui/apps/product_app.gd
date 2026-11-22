@@ -30,6 +30,7 @@ func _build() -> void:
 		add_child(_new_product_card())
 
 
+@warning_ignore("integer_division")
 func _product_card(p: Dictionary) -> UIKit.Card:
 	var pid: String = str(p.get("id"))
 	var live: bool = p.get("status") == "live"
@@ -102,6 +103,7 @@ func _control_row(caption: String, input: Control, action_text: String, action: 
 	return box
 
 
+@warning_ignore("integer_division")
 func _outsourcing_card(c: Dictionary) -> UIKit.Card:
 	var card: UIKit.Card = UIKit.card("Outsourced development", "Hire an agency to add development points every day.")
 	var budget: SpinBox = draft_spin("outsourced", 0, 20_000, int(c.get("outsourcedMonthlyCents", 0)) / 100, 100)

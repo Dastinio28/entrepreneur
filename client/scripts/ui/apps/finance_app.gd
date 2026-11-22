@@ -75,6 +75,7 @@ func _chart_card(title: String, key: String, color: Color) -> UIKit.Card:
 	chart.formatter = UIKit.compact
 	chart.custom_minimum_size.y = 200
 	chart.empty_text = "The first point appears at the month-end close (day 30)"
+	chart.animate_reveal = animate_in
 	chart.set_data(UIViewModel.series(state, key), UIViewModel.month_labels(state))
 	card.body.add_child(chart)
 	return card

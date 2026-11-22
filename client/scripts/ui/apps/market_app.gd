@@ -21,6 +21,7 @@ func _build() -> void:
 		add_child(_segment_card(seg as Dictionary, mine))
 
 
+@warning_ignore("integer_division")
 func _segment_card(seg: Dictionary, mine: String) -> UIKit.Card:
 	var potential: int = int(seg.get("potentialCustomers", 0))
 	var card: UIKit.Card = UIKit.card(str(seg.get("name", "Segment")), "%s potential customers" % UIKit.count(potential))
@@ -85,6 +86,7 @@ func _price_cell(price: int, reference: int) -> Control:
 	return box
 
 
+@warning_ignore("integer_division")
 func _share_cell(customers: int, total: int) -> Control:
 	var row: HBoxContainer = UIKit.hbox(UITheme.S8)
 	row.custom_minimum_size.x = 160

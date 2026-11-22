@@ -12,6 +12,8 @@ var line_color: Color = UITheme.ACCENT
 var include_zero: bool = true
 var empty_text: String = "No data yet"
 var formatter: Callable = Callable()
+## Reveal the line with a short animation when the chart appears (apps turn this off on live refreshes).
+var animate_reveal: bool = true
 
 var _values: Array[float] = []
 var _labels: Array[String] = []
@@ -47,7 +49,7 @@ func set_data(values: Array, labels: Array = [], animate: bool = true) -> void:
 		hi = maxf(hi, 0.0)
 	_range = nice_range(lo, hi, 4)
 	_hover = -1
-	if animate and is_inside_tree() and _values.size() > 1:
+	if animate and animate_reveal and is_inside_tree() and _values.size() > 1:
 		_reveal = 0.0
 		var tween: Tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tween.tween_method(_set_reveal, 0.0, 1.0, 0.45)
@@ -57,7 +59,7 @@ func set_data(values: Array, labels: Array = [], animate: bool = true) -> void:
 
 
 func _ready() -> void:
-	if _values.size() > 1:
+	if animate_reveal and _values.size() > 1:
 		_reveal = 0.0
 		var tween: Tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tween.tween_method(_set_reveal, 0.0, 1.0, 0.45)

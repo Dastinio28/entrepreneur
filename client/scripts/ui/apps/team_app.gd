@@ -33,6 +33,7 @@ func _build() -> void:
 	add_child(_candidates_card(candidates))
 
 
+@warning_ignore("integer_division")
 func _employees_card(employees: Array) -> UIKit.Card:
 	var card: UIKit.Card = UIKit.card("Your team", "Pay above the market raises motivation; a pay cut hurts it at once. Payroll adds 30% employer costs.")
 	if employees.is_empty():

@@ -51,6 +51,7 @@ func _offers_card(c: Dictionary) -> UIKit.Card:
 	return card
 
 
+@warning_ignore("integer_division")
 func _pitch_card(c: Dictionary) -> UIKit.Card:
 	var card: UIKit.Card = UIKit.card("Pitch an investor", "Each type has its own appetite and ticket size. A pitch can be turned down.")
 	var investors: Array = c.get("investors", [])

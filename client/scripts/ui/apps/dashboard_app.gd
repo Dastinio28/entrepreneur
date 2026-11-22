@@ -16,8 +16,6 @@ func _init() -> void:
 func _build() -> void:
 	if not UIViewModel.has_company(state):
 		add_child(UIKit.empty_state("building-skyscraper", "No company yet", "Found your company to start the season: your cash, customers and growth appear here.", "Found a company", func() -> void: go("company")))
-		var tip: String = Onboarding.next_step(null)
-		add_child(_banner("info", "Getting started", tip, "company"))
 		return
 	_add_alerts()
 	add_child(_kpis())
@@ -113,6 +111,7 @@ func _chart_card(title: String, key: String, color: Color, fmt: Callable, money:
 	chart.formatter = fmt
 	chart.custom_minimum_size.y = 220
 	chart.empty_text = "The first point appears at the month-end close (day 30)"
+	chart.animate_reveal = animate_in
 	chart.set_data(values, UIViewModel.month_labels(state))
 	card.body.add_child(chart)
 	return card

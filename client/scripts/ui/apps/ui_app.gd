@@ -15,6 +15,8 @@ var state: Dictionary = {}
 var _draft: Dictionary = {}
 var _last_hash: int = 0
 var _has_rendered: bool = false
+## True until the first rebuild after the app is shown: charts animate in once, not on every live refresh.
+var animate_in: bool = true
 
 
 func _init() -> void:
@@ -31,6 +33,7 @@ func render(view: Dictionary, force: bool = false) -> void:
 	_has_rendered = true
 	state = view
 	_rebuild()
+	animate_in = false
 
 
 func _rebuild() -> void:

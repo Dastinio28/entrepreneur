@@ -135,6 +135,7 @@ class ResponsiveGrid extends GridContainer:
 				columns = fit
 
 
+@warning_ignore("integer_division")
 static func icon_chip(icon_name: String, tone: String = "info", size_px: int = 36) -> PanelContainer:
 	var chip: PanelContainer = PanelContainer.new()
 	chip.custom_minimum_size = Vector2(size_px, size_px)

@@ -3,6 +3,13 @@ extends UIApp
 ## Company: found it, top up its capital, and read the cap table.
 
 const INCORPORATION_FEE_EUROS: int = 250
+const ROADMAP: Array = [
+	["building-skyscraper", "Found your company", "Name it and move part of your cash into it."],
+	["package", "Create a product", "Pick the segments you serve and a monthly price."],
+	["rocket", "Build and launch", "You code every day; launch once quality reaches the threshold."],
+	["trending-up", "Get known", "Set a daily marketing budget so customers find you."],
+	["users", "Hire your first employee", "Developers raise quality, sales managers close business deals."],
+]
 
 
 func _init() -> void:
@@ -35,26 +42,44 @@ func _personal_cash() -> int:
 
 
 func _found_view() -> void:
-	var tip: String = Onboarding.next_step(null)
-	var banner: PanelContainer = PanelContainer.new()
-	banner.theme_type_variation = "BannerInfo"
-	banner.add_child(UIKit.label(tip, "Subheading", true))
-	add_child(banner)
+	var row: UIKit.ResponsiveGrid = UIKit.responsive_grid(480, 2)
+	row.add_child(_found_card())
+	row.add_child(_roadmap_card())
+	add_child(row)
+
+
+@warning_ignore("integer_division")
+func _found_card() -> UIKit.Card:
 	var card: UIKit.Card = UIKit.card("Found your company", "You start the season with personal cash only. What you contribute becomes the company's share capital.")
-	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	card.custom_minimum_size.x = 520
 	var cash: int = _personal_cash()
 	card.body.add_child(UIKit.stat_row("Personal cash", UIKit.money(cash)))
 	var name_edit: LineEdit = draft_edit("found_name", "Company name")
-	card.body.add_child(UIKit.field("Company name", name_edit))
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_field: VBoxContainer = UIKit.field("Company name", name_edit)
+	name_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.body.add_child(name_field)
 	var max_euros: int = maxi(cash / 100, INCORPORATION_FEE_EUROS + 1)
 	var amount: SpinBox = draft_spin("found_amount", INCORPORATION_FEE_EUROS + 1, max_euros, mini(8_000, max_euros))
 	card.body.add_child(UIKit.field("Contribution", amount, "€%d of it pays the incorporation fee; the rest is working capital." % INCORPORATION_FEE_EUROS))
-	var create: Button = UIKit.button("Create company", "PrimaryButton", "rocket", func() -> void:
+	card.body.add_child(UIKit.button("Create company", "PrimaryButton", "rocket", func() -> void:
 		send({"type": "CREATE_COMPANY", "name": name_edit.text, "contributionCents": int(amount.value) * 100}, "Company created")
-		clear_draft("found_"))
-	card.body.add_child(create)
-	add_child(card)
+		clear_draft("found_")))
+	return card
+
+
+func _roadmap_card() -> UIKit.Card:
+	var card: UIKit.Card = UIKit.card("Your first season", "Five steps from an empty desk to a ranked company")
+	for i: int in range(ROADMAP.size()):
+		var step: Array = ROADMAP[i]
+		var row: HBoxContainer = UIKit.hbox(UITheme.S12)
+		row.add_child(UIKit.icon_chip(str(step[0]), "info" if i == 0 else "muted", 34))
+		var texts: VBoxContainer = UIKit.vbox(2)
+		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		texts.add_child(UIKit.label("%d. %s" % [i + 1, step[1]], "Subheading"))
+		texts.add_child(UIKit.label(str(step[2]), "Muted", true))
+		row.add_child(texts)
+		card.body.add_child(row)
+	return card
 
 
 func _profile_card(c: Dictionary) -> UIKit.Card:
@@ -108,6 +133,7 @@ func _legend_row(caption: String, value: String, color: Color) -> HBoxContainer:
 	return row
 
 
+@warning_ignore("integer_division")
 func _top_up_card() -> UIKit.Card:
 	var card: UIKit.Card = UIKit.card("Add capital", "Move personal cash into the company as share capital. It does not change ownership.")
 	var cash: int = _personal_cash()
