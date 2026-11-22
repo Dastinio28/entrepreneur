@@ -799,7 +799,10 @@ Data files:
 
 ## Implementation status (2026-11-22)
 
-Implemented in `server/src/simulation/season/` with tests in `tests/simulation/season-engine.test.ts`:
+Implemented in `server/src/simulation/season/` (modules behind the `engine.ts` facade: `season-setup`, `commands*`,
+`season-clock`, `market`, `marketing`, `development`, `people`, `monthly-close`, `queries`) with tests in
+`tests/simulation/season-engine.test.ts` and the golden determinism fingerprints in
+`tests/seasons/golden-determinism.test.ts` (a deliberate rule change that alters them must re-record them):
 endowment, capital contribution, incorporation fee (4–5), ledger postings for every flow (6–8),
 monthly card billing with fees and invoices with receivables, collection and bad debt (10.1–10.2),
 hosting accrued to payables and paid the next month (10.4), payroll accrual and payment with
@@ -811,8 +814,8 @@ coverage (15, simplified: no sales utility term), employees, productivity and th
 pool (16), valuation v1 = net assets + ARR × multiple (19, simplified), events (22), rankings (23).
 
 Simplifications decided by default (night of 22/11): one engine step per game day; recruitment fee
-= one month of asking salary paid in cash; severance = one month of salary; income tax, loans and
-equity rounds not simulated yet.
+= one month of asking salary paid in cash; severance = one month of salary; income tax is not
+simulated yet (bank loans and equity rounds are: `REQUEST_LOAN`, `REQUEST_FINANCING` and investor offers).
 
 
 ## Implementation note — salary changes (decided by default, night of 22/11)

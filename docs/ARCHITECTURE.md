@@ -334,3 +334,40 @@ Catch-up after downtime is bounded per batch so the event loop yields.
 - **Suffixes:** money `…Cents`, basis points `…Bp`, parts per million `…Ppm`, milli-units `…Milli`, ticks `…Tick`.
 - **Numbers:** money is an integer in cents (type `Cents`, safe integer); ratios in basis points; rounding half to even; splits by largest remainder (ties to the lowest index).
 - **Files:** small, one responsibility each. Fictional names only. All text in English.
+
+## 15. Implementation status (2026-11-22, build round 1)
+
+**Season engine.** `server/src/simulation/season/engine.ts` is a facade; the logic is split by responsibility, each
+file under about 150 lines: `season-setup` (createSeason), `command-parser`, `command-types`, `commands`,
+`commands-company`, `commands-team`, `commands-finance`, `season-clock` (`stepDay`, bankruptcy), `market`, `marketing`,
+`development`, `people` (candidates, salary bands, motivation), `monthly-close`, `queries`, `outsourcing`, `helpers`,
+`rules`. The split changed no behaviour: `tests/seasons/golden-determinism.test.ts` pins the hash of the final
+journal, rankings and state of a full 720-day season (AI only, and with a scripted human using every command type).
+
+**Persistence (SQLite through `SqlClient`, WAL, `synchronous=FULL`, `foreign_keys=ON`).**
+- `<data dir>/global.sqlite` (default `server-data/`, env `ENTREPRENEUR_DATA`): `server_meta` (season counter, current season), `local_accounts` (seat name plus SHA-256 of the
+  secret, per season), `season_archive` (final rankings). The `users`, `sessions` and related tables of migration 0001
+  are created but unused until real accounts exist (Phase 6).
+- `<data dir>/seasons/<seasonId>.sqlite`: `commands` (write-ahead log of human commands with their results),
+  `snapshots` (state without the ledger as JSON, `schema_version`, `ruleset_version`, checksum,
+  `last_command_sequence`, `journal_entries`), the append-only `journal_entries` / `journal_lines` (UPDATE and DELETE are
+  blocked by triggers), and the projections `companies`, `products`, `employees`, `segment_states`, `rankings_daily`,
+  `events_log`, rebuilt in the same transaction as each snapshot. Migrations 0002 add the recovery columns.
+- Write path: a command is appended (`accepted`) before it is applied; its result is stored afterwards (a refusal flips
+  the row to `rejected`). A snapshot is written every game day (configurable) and on shutdown, in one transaction with
+  the new journal rows and the projections; old snapshots are pruned (the 8 newest and every game month stay).
+  AI commands are not logged: the AI is deterministic and re-runs during replay.
+- Recovery (`recoverSeason`): newest snapshot whose checksum, JSON and journal replay are valid, then the logged commands
+  with a higher sequence, stepping AI and days between them exactly like the live loop. An unusable snapshot is skipped
+  for the previous one. Missing or unreadable main file: the newest recoverable of `.bak1` to `.bak3` is used, and the
+  broken file is kept aside as `<file>.corrupt-<ms>`. Verified against an uninterrupted reference run.
+- Backups: rotating `.bak1` to `.bak3` written with the SQLite online backup API every game month, at season end and on
+  shutdown.
+- First-version JSON saves (`season.json`, `registry.json`, `archive/*.json`) are imported once and renamed `*.imported`.
+- Not done: catch-up of ticks missed during downtime (the clock resumes from the recovered day), Litestream, a season
+  manager hosting several seasons (one running season per server), reading old seasons back from disk.
+
+**Networking.** `networking/` is split into `game-server` (HTTP and wiring), `season-runtime` (clock, persistence,
+command pipeline, season rollover), `sessions` (seat login, tokens), `ws-gateway` (protocol v1), `rate-limit` and `view`.
+Protocol details and gaps: MULTIPLAYER.md, "Implementation status".
+
