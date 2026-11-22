@@ -1,0 +1,112 @@
+class_name NetProtocol
+extends RefCounted
+## Pure helpers for the server protocol v1 (docs/MULTIPLAYER.md): frame encoding and decoding,
+## the WebSocket URL, the reconnection backoff and the integer rule for JSON numbers.
+## No node, no socket and no state here, so every function is unit-tested headless.
+
+const VERSION: int = 1
+const PATH: String = "/v1/ws"
+const BACKOFF_MIN: float = 1.0
+const BACKOFF_MAX: float = 30.0
+const PING_SECONDS: float = 15.0
+## The server closes a connection that is silent for 45 s; give up a little earlier.
+const SILENCE_SECONDS: float = 40.0
+## Close codes the server uses on purpose (see ws-gateway.ts).
+const CLOSE_NOT_AUTHENTICATED: int = 4401
+const CLOSE_REPLACED: int = 4409
+const CLOSE_SEASON_ROLLED: int = 4410
+
+
+## `http://host:port` becomes `ws://host:port/v1/ws`; `https` becomes `wss`.
+static func ws_url(base_url: String) -> String:
+	var base: String = base_url.strip_edges()
+	while base.ends_with("/"):
+		base = base.substr(0, base.length() - 1)
+	if base.begins_with("https://"):
+		base = "wss://" + base.substr(8)
+	elif base.begins_with("http://"):
+		base = "ws://" + base.substr(7)
+	return base + PATH
+
+
+## Doubles the delay up to the maximum: 1, 2, 4, 8, 16, 30, 30...
+static func next_backoff(current: float) -> float:
+	return clampf(maxf(current, BACKOFF_MIN) * 2.0, BACKOFF_MIN, BACKOFF_MAX)
+
+
+## The wait before the next attempt: the current delay plus up to 25 % of random jitter.
+static func with_jitter(delay: float, unit_random: float) -> float:
+	return clampf(delay, BACKOFF_MIN, BACKOFF_MAX) * (1.0 + 0.25 * clampf(unit_random, 0.0, 1.0))
+
+
+## JSON numbers arrive as floats in Godot and a float that prints as `1000.0` is refused by the
+## server's integer schemas, so every whole float is turned back into an int before sending.
+static func normalize(value: Variant) -> Variant:
+	if value is float:
+		var f: float = value
+		if is_finite(f) and f == floorf(f) and absf(f) < 9007199254740992.0:
+			return int(f)
+		return f
+	if value is Dictionary:
+		var out: Dictionary = {}
+		for key: Variant in value:
+			out[key] = normalize(value[key])
+		return out
+	if value is Array:
+		var list: Array = []
+		for item: Variant in value:
+			list.append(normalize(item))
+		return list
+	return value
+
+
+## One envelope `{v, type, seq, payload}` as JSON text.
+static func encode(type: String, seq: int, payload: Dictionary) -> String:
+	return JSON.stringify({"v": VERSION, "type": type, "seq": seq, "payload": normalize(payload)})
+
+
+## Parses a server frame. Returns `{type, seq, payload}`, or an empty dictionary when the text is
+## not a valid envelope (the caller ignores it).
+static func decode(text: String) -> Dictionary:
+	var parser: JSON = JSON.new()
+	if parser.parse(text) != OK: # quiet on garbage: no engine error is logged
+		return {}
+	var data: Variant = parser.data
+	if not (data is Dictionary):
+		return {}
+	var frame: Dictionary = data
+	if not (frame.get("type") is String) or not (frame.get("payload") is Dictionary):
+		return {}
+	return {"type": str(frame["type"]), "seq": int(frame.get("seq", 0)), "payload": frame["payload"]}
+
+
+## Splits a UI command `{"type": "SET_PRODUCT_PRICE", "productId": ...}` into the protocol `command`
+## payload `{commandId, type, payload}`.
+static func command_payload(command: Dictionary, command_id: String) -> Dictionary:
+	var rest: Dictionary = command.duplicate()
+	rest.erase("type")
+	return {"commandId": command_id, "type": str(command.get("type", "")), "payload": rest}
+
+
+## A `command_result` payload in the shape the UI has always received: ok, code, message, id.
+static func result_from(payload: Dictionary) -> Dictionary:
+	var out: Dictionary = {
+		"ok": bool(payload.get("ok", false)),
+		"code": str(payload.get("code", "")),
+		"message": str(payload.get("message", "")),
+		"status": str(payload.get("status", "")),
+		"commandId": str(payload.get("commandId", "")),
+	}
+	if payload.has("id"):
+		out["id"] = str(payload["id"])
+	if payload.get("sequence") != null:
+		out["sequence"] = int(payload["sequence"])
+	if out["ok"] == false and out["message"] == "":
+		out["message"] = "Refused (%s)" % out["code"]
+	return out
+
+
+## A random command id (32 hex characters), unique per command and stable across resends.
+static func new_command_id() -> String:
+	var crypto: Crypto = Crypto.new()
+	return "cmd-" + crypto.generate_random_bytes(12).hex_encode()
