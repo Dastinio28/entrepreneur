@@ -11,7 +11,7 @@ import { runAiAgents } from '../ai/agent.ts';
 import { GlobalStore, importLegacyJson } from '../persistence/global-store.ts';
 import type { LocalAccount } from '../persistence/global-store.ts';
 import { recoverSeason, SeasonStore } from '../persistence/season-store.ts';
-import { applyCommand, createSeason, stepDay } from '../simulation/season/engine.ts';
+import { applyCommand, createSeason, fillOpenSeats, stepDay } from '../simulation/season/engine.ts';
 import type { CommandResult } from '../simulation/season/engine.ts';
 import { computeRankings } from '../simulation/season/ranking.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
@@ -129,6 +129,8 @@ export class SeasonRuntime {
     const backupEvery = this.options.backupEveryDays ?? 30;
     for (let i = 0; i < days; i++) {
       if (this.season.status !== 'running') break;
+      // Once the registration window is over, seats nobody claimed become AI stand-ins (seats.ts).
+      fillOpenSeats(this.season, (id) => this.accounts.some((a) => a.participantId === id));
       runAiAgents(this.season);
       stepDay(this.season);
       const ended = (this.season.status as string) === 'ended';

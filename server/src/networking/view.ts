@@ -8,7 +8,7 @@ import { balanceOf } from '../simulation/finance/ledger.ts';
 import { incomeStatement } from '../simulation/finance/statements.ts';
 import { segmentData } from '../simulation/season/catalog.ts';
 import { investorArchetypes } from '../simulation/season/financing.ts';
-import { cashOf, companyById, monthlyBurnOf, productivityBp } from '../simulation/season/engine.ts';
+import { cashOf, companyById, monthlyBurnOf, productivityBp, seatStatus } from '../simulation/season/engine.ts';
 import { competingOffers, hireOffersView } from '../simulation/season/hiring.ts';
 import { notificationsOf } from '../simulation/season/notifications.ts';
 import { publicRules } from '../simulation/season/public-rules.ts';
@@ -149,6 +149,7 @@ export function buildView(
     status: state.status,
     me: { id: me.id, name: myName, personalCashCents: cashOf(state, me.personEntityId) },
     rules: publicRules(),
+    seats: seatStatus(state, (id) => displayName(id) !== undefined),
     company: companyView,
     market: SEGMENT_IDS.map((s) => ({
       id: s,

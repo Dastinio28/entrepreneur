@@ -22,7 +22,7 @@ function ownProduct(state: SeasonState, company: Company, productId: string): Pr
 export function createCompany(state: SeasonState, participant: Participant, cmd: Of<'CREATE_COMPANY'>): CommandResult {
   if (participant.companyId !== null) return fail('ALREADY_FOUNDED', 'You already run a company this season');
   const personCash = cashOf(state, participant.personEntityId);
-  if (cmd.contributionCents < INCORPORATION_FEE_CENTS + 100) return fail('TOO_LOW', 'Contribution must cover the €250 incorporation fee');
+  if (cmd.contributionCents < INCORPORATION_FEE_CENTS + 100) return fail('TOO_LOW', `Contribution must cover the €${INCORPORATION_FEE_CENTS / 100} incorporation fee`);
   if (cmd.contributionCents > personCash) return fail('INSUFFICIENT_PERSONAL_FUNDS', 'Not enough personal cash');
   const company: Company = {
     id: newId(state, 'company'),

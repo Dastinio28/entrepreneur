@@ -3,6 +3,7 @@
  * seed and command sequence. This file is the public facade; the logic lives in cohesive modules:
  *
  * - season-setup   createSeason, participants, AI fill
+ * - seats          registration window, AI stand-ins for unclaimed seats
  * - commands*      command parsing, dispatch and handlers (company, team, finance)
  * - season-clock   stepDay: the order of the daily processes, bankruptcy, season end
  * - market         prospects, product choice, churn, monthly market growth
@@ -22,6 +23,8 @@ export { outsourcedDaily } from './outsourcing.ts';
 export { motivationTarget, salaryBand } from './people.ts';
 export { cashOf, companyById, customersOf, monthlyBurnOf, monthlyPayrollOf, mrrOf, productivityBp, productsOf } from './queries.ts';
 export { INCORPORATION_FEE_CENTS, STARTING_CAPITAL_CENTS } from './rules.ts';
+export { fillOpenSeats, seatStatus } from './seats.ts';
+export type { SeatStatus } from './seats.ts';
 export { stepDay } from './season-clock.ts';
 export { createSeason } from './season-setup.ts';
 export type { SeasonSetup } from './season-setup.ts';

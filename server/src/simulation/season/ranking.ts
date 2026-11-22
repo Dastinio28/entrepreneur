@@ -67,7 +67,7 @@ export const MIN_MONTHS_FOR_MARGIN = 3;
 /** Sliding windows of completed months. */
 export const GROWTH_WINDOW_MONTHS = 6;
 export const MARGIN_WINDOW_MONTHS = 6;
-/** MRR floor of the growth window start (€500) and revenue floor of the margin window (€1,000). */
+/** MRR floor of the growth window start (â‚¬500) and revenue floor of the margin window (â‚¬1,000). */
 export const MIN_MRR_FOR_GROWTH_CENTS = 50_000;
 export const MIN_REVENUE_FOR_MARGIN_CENTS = 100_000;
 const MAX_ANNUAL_GROWTH_BP = 50_000;

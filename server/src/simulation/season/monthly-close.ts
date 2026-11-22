@@ -100,7 +100,7 @@ export function monthlyClose(state: SeasonState, company: Company): void {
         kind: 'payroll_missed',
         severity: 'critical',
         title: 'Payroll missed',
-        body: `${company.name} could not pay this month's salaries (€${Math.round(owed / 100).toLocaleString('en-GB')} owed). Motivation dropped; bankruptcy follows if payroll stays overdue.`,
+        body: `${company.name} could not pay this month's salaries (â‚¬${Math.round(owed / 100).toLocaleString('en-GB')} owed). Motivation dropped; bankruptcy follows if payroll stays overdue.`,
       });
     }
   }
@@ -115,7 +115,7 @@ export function monthlyClose(state: SeasonState, company: Company): void {
       loanMissed = true;
       company.payrollOverdueSinceDay ??= state.day; // a missed instalment starts the same 60-day clock
       state.news.push({ day: state.day, text: `${company.name} missed a loan instalment.` });
-      notifyCompany(state, company, { kind: 'loan_missed', severity: 'critical', title: 'Loan instalment missed', body: `${company.name} could not pay a loan instalment of €${Math.round((interest + principal) / 100).toLocaleString('en-GB')}.` });
+      notifyCompany(state, company, { kind: 'loan_missed', severity: 'critical', title: 'Loan instalment missed', body: `${company.name} could not pay a loan instalment of â‚¬${Math.round((interest + principal) / 100).toLocaleString('en-GB')}.` });
       continue;
     }
     if (interest > 0)

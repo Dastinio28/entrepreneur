@@ -32,3 +32,12 @@ export const CRITICAL_RUNWAY_MONTHS = 1.5;
 export const MAX_NOTIFICATIONS_KEPT = 60;
 /** Notifications the view returns. */
 export const NOTIFICATIONS_IN_VIEW = 30;
+
+/** Game days a human may claim a seat; unclaimed seats then become AI stand-ins (ECONOMY_RULES 31). */
+export const SEAT_REGISTRATION_DAYS = 14;
+/** Bank loan terms (commands-finance.ts): the bank lends up to 6 months of MRR. */
+export const LOAN_MIN_PRINCIPAL_CENTS = 100_000;
+export const LOAN_MAX_PRINCIPAL_CENTS = 10_000_000;
+export const LOAN_MAX_MRR_MULTIPLE = 6;
+export const LOAN_ANNUAL_RATE_BP = 800;
+export const LOAN_TERM_MONTHS = 24;

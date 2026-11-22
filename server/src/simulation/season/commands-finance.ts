@@ -8,6 +8,7 @@ import { closeRound, evaluateRequest, investorArchetypes, OFFER_VALIDITY_DAYS } 
 import { entry, line, newId } from './helpers.ts';
 import { notifyCompany } from './notifications.ts';
 import { mrrOf } from './queries.ts';
+import { LOAN_ANNUAL_RATE_BP, LOAN_MAX_MRR_MULTIPLE, LOAN_MAX_PRINCIPAL_CENTS, LOAN_MIN_PRINCIPAL_CENTS, LOAN_TERM_MONTHS } from './rules.ts';
 import type { Company, SeasonState } from './state.ts';
 
 type Of<T extends Command['type']> = Extract<Command, { type: T }>;
@@ -32,20 +33,20 @@ export function requestFinancing(state: SeasonState, company: Company, cmd: Of<'
     kind: 'investor_offer',
     severity: 'info',
     title: `${archetype.displayName} made an offer`,
-    body: `�${Math.round(cmd.amountCents / 100).toLocaleString('en-GB')} for ${(decision.stakeBp / 100).toFixed(1)}% of the company. Answer within ${OFFER_VALIDITY_DAYS} days or it lapses.`,
+    body: `€${Math.round(cmd.amountCents / 100).toLocaleString('en-GB')} for ${(decision.stakeBp / 100).toFixed(1)}% of the company. Answer within ${OFFER_VALIDITY_DAYS} days or it lapses.`,
   });
-  return { ok: true, id: offerId, message: `${archetype.displayName} offers �${Math.round(cmd.amountCents / 100).toLocaleString('en-GB')} for ${(decision.stakeBp / 100).toFixed(1)}%.` };
+  return { ok: true, id: offerId, message: `${archetype.displayName} offers €${Math.round(cmd.amountCents / 100).toLocaleString('en-GB')} for ${(decision.stakeBp / 100).toFixed(1)}%.` };
 }
 
 export function requestLoan(state: SeasonState, company: Company, cmd: Of<'REQUEST_LOAN'>): CommandResult {
   // The bank lends against recurring revenue: up to 6 months of MRR, €100,000 at most,
-  // 24 monthly instalments at 8% a year, and never while payroll is overdue.
+  // 24 monthly instalments at 8% a year, and never while payroll is overdue (limits in rules.ts, shown by view `rules.loans`).
   const outstanding = company.loans.reduce((n, l) => n + l.outstandingCents, 0);
-  const limit = Math.min(10_000_000, mrrOf(state, company) * 6) - outstanding;
+  const limit = Math.min(LOAN_MAX_PRINCIPAL_CENTS, mrrOf(state, company) * LOAN_MAX_MRR_MULTIPLE) - outstanding;
   if (company.payrollOverdueSinceDay !== null) return fail('LOAN_REFUSED', 'The bank refuses while payroll is overdue');
-  if (cmd.amountCents < 100_000) return fail('AMOUNT_RANGE', 'Minimum loan is €1,000');
+  if (cmd.amountCents < LOAN_MIN_PRINCIPAL_CENTS) return fail('AMOUNT_RANGE', 'Minimum loan is €1,000');
   if (cmd.amountCents > limit) return fail('LOAN_REFUSED', `The bank lends up to ${Math.max(0, Math.floor(limit / 100))} € (6 months of MRR)`);
-  const loan = { id: newId(state, 'loan'), principalCents: cmd.amountCents, outstandingCents: cmd.amountCents, annualRateBp: 800, termMonths: 24, monthsPaid: 0 };
+  const loan = { id: newId(state, 'loan'), principalCents: cmd.amountCents, outstandingCents: cmd.amountCents, annualRateBp: LOAN_ANNUAL_RATE_BP, termMonths: LOAN_TERM_MONTHS, monthsPaid: 0 };
   entry(state, 'LOAN_DRAWDOWN', 'Bank loan drawdown', [
     line(company.id, ACCOUNTS.CASH.code, loan.principalCents, 0),
     line(company.id, ACCOUNTS.LOANS_PAYABLE.code, 0, loan.principalCents),
