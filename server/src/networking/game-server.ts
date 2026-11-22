@@ -132,7 +132,7 @@ export class GameServer {
     this.http = createServer((req, res) => {
       this.handle(req, res).catch(() => this.send(res, 500, { ok: false, code: 'INTERNAL', message: 'Server error' }));
     });
-    await new Promise<void>((resolve) => this.http!.listen(this.options.port, this.options.host ?? '127.0.0.1', resolve));
+    await new Promise<void>((resolve) => this.http!.listen(this.options.port, this.options.host ?? '127.0.0.1', 4096, resolve));
     if (this.options.msPerDay > 0) this.timer = setInterval(() => this.advanceDays(1), this.options.msPerDay);
     const address = this.http.address();
     return typeof address === 'object' && address !== null ? address.port : this.options.port;
