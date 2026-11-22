@@ -68,8 +68,6 @@ describe('data and rules files: schema validation', () => {
 
   it('has no orphan JSON file under data/ or shared/rules/', () => {
     const onDisk = [...walkJson(join(ROOT, 'data')), ...walkJson(join(ROOT, 'shared', 'rules'))]
-      // The client-only city layout (data/world/) is validated by the Godot client tests.
-      .filter((p) => !p.startsWith('data/world/'))
       .sort();
     const listed = DATA_FILE_SCHEMAS.map((e) => e.path).sort();
     expect(onDisk).toEqual(listed);
