@@ -27,6 +27,7 @@ var _button: Button
 var _offline_box: VBoxContainer
 var _status: Label
 var _busy: bool = false
+var _server_edit: LineEdit
 
 
 func _init() -> void:
@@ -39,6 +40,14 @@ func _init() -> void:
 	card.body.add_child(UIKit.icon_chip("power", "info", 48))
 	card.body.add_child(UIKit.label("Welcome to ENTREPRENEUR", "Title"))
 	card.body.add_child(UIKit.label("Your account keeps your company and your season history, on any PC.", "Muted", true))
+
+	# Shown on every tab: playing with friends means typing the host's address here.
+	_server_edit = UIKit.line_edit(NetProtocol.DEFAULT_ADDRESS, NetProtocol.DEFAULT_ADDRESS, 120)
+	_server_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_server_edit.text_submitted.connect(func(_t: String) -> void: apply_server_address())
+	var server_field: VBoxContainer = UIKit.field("Server address", _server_edit, "Your own PC: 127.0.0.1:7420. A friend's game: the address their \"Host a game\" window shows.")
+	server_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.body.add_child(server_field)
 
 	var tabs: HBoxContainer = UIKit.hbox(UITheme.S8)
 	_sign_in_tab = UIKit.chip("Sign in", true)
@@ -110,6 +119,7 @@ func bind_api(api: ApiClient) -> void:
 	_api.auth_changed.connect(_on_auth_changed)
 	_api.server_info_updated.connect(_on_server_info)
 	_offline_box.visible = _api.legacy_login_allowed
+	_server_edit.text = _api.server_address()
 	_api.refresh_server_info()
 
 
@@ -145,8 +155,27 @@ func set_status(text: String, tone: String = "muted", busy: bool = false) -> voi
 	_submit_button.disabled = busy
 
 
+func server_address_text() -> String:
+	return _server_edit.text.strip_edges()
+
+
+## Points the client at the typed server (saved in the profile). False (with a message) when the
+## address cannot be used; true without a client too (tests and previews).
+func apply_server_address() -> bool:
+	var text: String = server_address_text()
+	if NetProtocol.base_url_from_address(text) == "":
+		set_status("Enter a server address such as 192.168.1.20:7420.", "warn")
+		return false
+	if _api != null and _api.server_address() != NetProtocol.address_from_base_url(NetProtocol.base_url_from_address(text)):
+		_api.set_server_address(text)
+		_api.refresh_server_info()
+	return true
+
+
 func _submit() -> void:
 	if _busy:
+		return
+	if not apply_server_address():
 		return
 	var registering: bool = _mode == "register"
 	var email: String = _email_edit.text.strip_edges()
@@ -167,6 +196,8 @@ func _submit() -> void:
 
 
 func _submit_offline() -> void:
+	if not apply_server_address():
+		return
 	var value: String = _name_edit.text.strip_edges()
 	if value.length() < 2:
 		set_status("Enter at least 2 characters.", "warn")

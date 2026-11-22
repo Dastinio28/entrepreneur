@@ -21,6 +21,22 @@ const DONE: Dictionary = {
 	"DECLINE_OFFER": "Investor offer declined",
 	"REQUEST_LOAN": "Loan granted",
 	"SET_OUTSOURCED_DEV_BUDGET": "Agency budget updated",
+	"MEET_CLIENTS": "Client meetings booked for today",
+	"SEND_FRIEND_REQUEST": "Friend request sent",
+	"RESPOND_FRIEND_REQUEST": "Friend request answered",
+	"DECLARE_RIVALRY": "Rivalry declared",
+	"MAKE_PEACE": "Peace proposed",
+	"RESPOND_PEACE": "Peace proposal answered",
+	"PROPOSE_PARTNERSHIP": "Partnership proposed",
+	"RESPOND_PARTNERSHIP": "Partnership answered",
+	"END_PARTNERSHIP": "Partnership ended",
+	"OFFER_FOUNDER_LOAN": "Loan offered",
+	"RESPOND_FOUNDER_LOAN": "Loan offer answered",
+	"POACH_EMPLOYEE": "Poaching attempt started",
+	"RETENTION_BONUS": "Retention bonus paid",
+	"SMEAR_CAMPAIGN": "Smear campaign launched",
+	"PR_RESPONSE": "PR response launched",
+	"DECLARE_PRICE_WAR": "Price war declared",
 }
 ## Where the target of a command lives in the view, so its name can follow the sentence.
 const NAME_LOOKUP: Dictionary = {

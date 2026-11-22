@@ -55,15 +55,15 @@ func test_anim_from_state() -> void:
 
 
 func test_chat_log_drops_muted_and_fades() -> void:
-	var log: ChatLog = ChatLog.new()
-	assert_true(log.add({"from": "seat2", "from_name": "Ava", "text": "hi", "scope": "local"}, 0.0), "added")
+	var chat_log: ChatLog = ChatLog.new()
+	assert_true(chat_log.add({"from": "seat2", "from_name": "Ava", "text": "hi", "scope": "local"}, 0.0), "added")
 	var hidden: Array[String] = ["seat9"]
-	assert_false(log.add({"from": "seat9", "from_name": "Troll", "text": "spam", "scope": "local"}, 0.0, hidden), "muted sender dropped")
-	assert_false(log.add({"from": "seat2", "text": ""}, 0.0), "empty dropped")
-	assert_eq(log.visible_lines(5.0, false).size(), 1, "visible while fresh")
-	assert_eq(log.visible_lines(20.0, false).size(), 0, "gone after 12 s")
-	assert_eq(log.visible_lines(20.0, true).size(), 1, "all lines while the box is open")
-	assert_eq(ChatLog.line_alpha(log.entries[0], 11.0, false), 0.5, "fading")
+	assert_false(chat_log.add({"from": "seat9", "from_name": "Troll", "text": "spam", "scope": "local"}, 0.0, hidden), "muted sender dropped")
+	assert_false(chat_log.add({"from": "seat2", "text": ""}, 0.0), "empty dropped")
+	assert_eq(chat_log.visible_lines(5.0, false).size(), 1, "visible while fresh")
+	assert_eq(chat_log.visible_lines(20.0, false).size(), 0, "gone after 12 s")
+	assert_eq(chat_log.visible_lines(20.0, true).size(), 1, "all lines while the box is open")
+	assert_eq(ChatLog.line_alpha(chat_log.entries[0], 11.0, false), 0.5, "fading")
 
 
 func test_chat_private_command() -> void:

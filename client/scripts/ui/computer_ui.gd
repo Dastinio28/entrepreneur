@@ -8,14 +8,27 @@ signal closed
 
 const DOCK_WIDTH: float = 104.0
 const TOPBAR_HEIGHT: float = 64.0
+## Round 4: the commands each app sends that belong to a place in the city.
+const GATED_BY_APP: Dictionary = {
+	"team": ["HIRE_CANDIDATE", "MAKE_HIRE_OFFER", "WITHDRAW_HIRE_OFFER"],
+	"investors": ["REQUEST_FINANCING", "ACCEPT_OFFER", "DECLINE_OFFER"],
+	"finance": ["REQUEST_LOAN"],
+	"product": ["SET_MARKETING_BUDGET", "SET_OUTSOURCED_DEV_BUDGET"],
+}
 
 var api: ApiClient
+## When on (the 3D city turns it on), commands gated to a place are not sent from the computer:
+## the player gets the "Go to ..." hint instead (round 4 §3.7). Off in unit tests and previews.
+var world_gates: bool = false
+var layout: LayoutView = LayoutView.load_default()
+var _gate_banner: PanelContainer
+var _gate_label: Label
 var _apps: Array[UIApp] = []
 var _by_id: Dictionary = {}
 var _dock_buttons: Dictionary = {}
 var _badges: Dictionary = {}
 var _current: UIApp
-var _ok_texts: Array[String] = []
+var _ok_texts: Array[Dictionary] = [] # {type, text} of the commands sent from the computer
 var _seen_offers: Dictionary = {}
 var _seen_state: bool = false
 var _overdue_warned: bool = false
@@ -98,7 +111,7 @@ func _ready() -> void:
 
 func _build_apps() -> void:
 	_apps = [DashboardApp.new(), CompanyApp.new(), ProductApp.new(), TeamApp.new(), MarketApp.new(),
-		FinanceApp.new(), InvestorsApp.new(), RankingsApp.new(), SeasonsApp.new(), NewsApp.new()]
+		FinanceApp.new(), InvestorsApp.new(), RankingsApp.new(), SeasonsApp.new(), NewsApp.new(), SocialApp.new()]
 	for app: UIApp in _apps:
 		_by_id[app.app_id] = app
 		app.visible = false
@@ -257,6 +270,12 @@ func _build_main() -> Control:
 	_offline_banner.add_child(UIKit.label("Connection lost. Showing the last data received; reconnecting...", "Subheading"))
 	_offline_banner.hide()
 	_main.add_child(_offline_banner)
+	_gate_banner = PanelContainer.new()
+	_gate_banner.theme_type_variation = "BannerInfo"
+	_gate_label = UIKit.label("", "", true)
+	_gate_banner.add_child(_gate_label)
+	_gate_banner.hide()
+	_main.add_child(_gate_banner)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -307,6 +326,7 @@ func select_app(app_id: String, animate: bool = true) -> void:
 	app.visible = true
 	_title.text = app.app_title
 	_subtitle.text = app.app_subtitle
+	_update_gate_banner(app_id)
 	(_dock_buttons[app_id] as Button).button_pressed = true
 	if changed:
 		_scroll.scroll_vertical = 0
@@ -525,21 +545,48 @@ func show_season_result() -> void:
 		_season_panel.show_result(api.state)
 
 
+## The "Go to ..." hints for an app's gated actions (empty when the computer can do everything).
+func gate_hints(app_id: String) -> Array[String]:
+	if not world_gates:
+		return []
+	return layout.hints_for(GATED_BY_APP.get(app_id, []))
+
+
+func _update_gate_banner(app_id: String) -> void:
+	var hints: Array[String] = gate_hints(app_id)
+	_gate_banner.visible = not hints.is_empty()
+	_gate_label.text = "Some actions happen in the city. " + " ".join(hints)
+
+
 func _send_command(command: Dictionary, ok_text: String) -> void:
 	if api == null:
 		return
-	_ok_texts.append(ok_text)
+	if world_gates and layout.is_gated(str(command.get("type", ""))):
+		_toasts.show_toast(layout.gate_hint(str(command.get("type", ""))), "warn")
+		return
+	_ok_texts.append({"type": str(command.get("type", "")), "text": ok_text})
 	api.send_command(command)
 
 
 func _on_command(result: Dictionary) -> void:
-	var queued: String = _ok_texts.pop_front() if not _ok_texts.is_empty() else ""
+	var queued: String = take_ok_text(_ok_texts, str(result.get("type", "")))
 	var view: Dictionary = api.state if api != null else {}
 	if bool(result.get("ok", false)):
 		_toasts.show_toast(CommandText.success(result, view, queued), "good")
 	else:
 		_toasts.show_toast(CommandText.failure(result), "bad")
 	_render(true)
+
+
+## The wording queued for a result: the first command of the same type (results of commands sent
+## from the city panels do not shift the queue), or the oldest one when the result has no type.
+static func take_ok_text(queue: Array[Dictionary], type: String) -> String:
+	for i: int in range(queue.size()):
+		if type == "" or str(queue[i]["type"]) == type:
+			var text: String = str(queue[i]["text"])
+			queue.remove_at(i)
+			return text
+	return ""
 
 
 # ------------------------------------------------------------------ input

@@ -5,8 +5,8 @@ extends Node3D
 ## company and the relation tier colour, and a bubble for emotes. Motion is interpolated
 ## (AvatarInterpolator); far avatars stop animating and hide (cheap with many founders).
 
-const PLATE_HEIGHT: float = 2.25
-const BUBBLE_HEIGHT: float = 2.75
+const PLATE_HEIGHT: float = 1.95
+const BUBBLE_HEIGHT: float = 2.3
 const BUBBLE_SECONDS: float = 3.0
 const HIDE_DISTANCE: float = 90.0
 const PLATE_DISTANCE: float = 30.0
@@ -32,9 +32,9 @@ func _init(id: String = "") -> void:
 func _ready() -> void:
 	rig = CharacterRig.new(variant_for(participant_id))
 	add_child(rig)
-	_plate = _label(PLATE_HEIGHT, 46)
+	_plate = _label(PLATE_HEIGHT, 30)
 	add_child(_plate)
-	_bubble = _label(BUBBLE_HEIGHT, 54)
+	_bubble = _label(BUBBLE_HEIGHT, 30)
 	_bubble.modulate = Color("#FFE8A3")
 	_bubble.visible = false
 	add_child(_bubble)
@@ -66,7 +66,10 @@ func apply_presence(entry: Dictionary, now_ms: int) -> void:
 	company = str(entry.get("company", company))
 	kind = str(entry.get("kind", kind))
 	anim = str(entry.get("anim", "idle"))
-	interpolator.push(now_ms, Vector3(float(entry.get("x", 0.0)), 0.05, float(entry.get("z", 0.0))), float(entry.get("yaw", 0.0)))
+	var pos: Vector3 = Vector3(float(entry.get("x", 0.0)), 0.05, float(entry.get("z", 0.0)))
+	if not interpolator.has_samples():
+		position = pos # appear where the founder is, not at the origin for a frame
+	interpolator.push(now_ms, pos, float(entry.get("yaw", 0.0)))
 	_refresh_plate()
 
 
@@ -128,8 +131,9 @@ func _label(height: float, font_size: int) -> Label3D:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.position.y = height
 	l.font_size = font_size
-	l.pixel_size = 0.0045
-	l.outline_size = 12
+	l.pixel_size = 0.003
+	l.outline_size = 10
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	l.outline_modulate = Color(0.05, 0.06, 0.08, 0.9)
 	l.no_depth_test = false
 	l.fixed_size = false

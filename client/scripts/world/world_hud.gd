@@ -1,39 +1,81 @@
 class_name WorldHud
 extends Control
-## Light heads-up display over the 3D world: a status pill (game day and company cash from
-## the live server state) and a control hint that fades out after a few seconds.
+## Heads-up display over the 3D city (round 4 §3.7): a status card with the game clock
+## ("Day 12 · 07:45" and a sun or moon), the company cash, the three founder bars (Energy,
+## Physical, Mental; amber below 40, red below 20) and the activity the server derived; a banner
+## with the district name when the founder walks into one; and a control hint that fades out.
 
 const SURFACE: Color = Color(0.0863, 0.1059, 0.1333, 0.82)
 const LINE: Color = Color("#2A313C")
 const TEXT: Color = Color("#E8EDF2")
 const MUTED: Color = Color("#9AA4B2")
-const HINT: String = "WASD move   ·   Shift run   ·   Click then mouse to look   ·   Wheel zoom   ·   Esc menu"
+const HINT: String = "WASD move  ·  Shift run  ·  E use  ·  Tab social  ·  Enter chat  ·  1-6 emotes  ·  M map  ·  Esc menu"
 const HINT_SECONDS: float = 9.0
+const BANNER_SECONDS: float = 3.0
+const CARD_WIDTH: float = 280.0
 
+var _clock_label: Label
+var _sun: DayNightIcon
 var _status: Label
+var _activity: Label
+var _productivity: Label
+var _bars: Dictionary = {} # need key -> NeedBar
 var _hint_panel: PanelContainer
+var _banner: PanelContainer
+var _banner_title: Label
+var _banner_text: Label
+var _banner_tween: Tween
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var pill: PanelContainer = _pill()
-	pill.position = Vector2(24.0, 20.0)
-	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", 16)
-	_status.add_theme_color_override("font_color", TEXT)
-	pill.add_child(_status)
-	add_child(pill)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_build_card())
+	_build_hint()
+	_build_banner()
 	show_offline()
-	_hint_panel = _pill()
-	var hint: Label = Label.new()
-	hint.text = HINT
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", MUTED)
-	_hint_panel.add_child(hint)
+
+
+func _build_card() -> PanelContainer:
+	var card: PanelContainer = _pill(14)
+	card.position = Vector2(24.0, 20.0)
+	card.custom_minimum_size.x = CARD_WIDTH
+	var col: VBoxContainer = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top: HBoxContainer = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sun = DayNightIcon.new()
+	top.add_child(_sun)
+	_clock_label = _label("Day - · --:--", 17, TEXT)
+	_clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_clock_label)
+	col.add_child(top)
+	_status = _label("", 15, TEXT)
+	col.add_child(_status)
+	for key: String in ["energy", "physical", "mental"]:
+		var bar: NeedBar = NeedBar.new(key.capitalize())
+		_bars[key] = bar
+		col.add_child(bar)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_activity = _label("", 14, Color("#6BA0FF"))
+	_activity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_activity)
+	_productivity = _label("", 13, MUTED)
+	row.add_child(_productivity)
+	col.add_child(row)
+	card.add_child(col)
+	return card
+
+
+func _build_hint() -> void:
+	_hint_panel = _pill(18)
+	_hint_panel.add_child(_label(HINT, 15, MUTED))
 	# Bottom-centre placement through containers, so it adapts to any window size.
 	var margin: MarginContainer = MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_theme_constant_override("margin_bottom", 28)
 	var column: VBoxContainer = VBoxContainer.new()
@@ -48,34 +90,125 @@ func _ready() -> void:
 	fade.tween_property(_hint_panel, "modulate:a", 0.0, 1.2)
 
 
+func _build_banner() -> void:
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_top", 26)
+	var column: VBoxContainer = VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner = _pill(16)
+	_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var inner: VBoxContainer = VBoxContainer.new()
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	_banner_title = _label("", 24, TEXT)
+	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inner.add_child(_banner_title)
+	_banner_text = _label("", 14, MUTED)
+	_banner_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inner.add_child(_banner_text)
+	_banner.add_child(inner)
+	_banner.modulate.a = 0.0
+	column.add_child(_banner)
+	margin.add_child(column)
+	add_child(margin)
+
+
 func show_offline() -> void:
 	_status.text = "Not connected"
 
 
-## Status text for the pill: "Day 12 · €10,000.00" (cash of the participant's company).
+## Status text: "Day 12   ·   €10,000.00" (kept for the round 1 pill and its tests).
 static func status_text(day: int, cash_cents: int, has_company: bool) -> String:
 	var cash: String = MoneyFormat.format_cents(cash_cents) if has_company else "no company yet"
 	return "Day %d   ·   %s" % [day, cash]
 
 
-func show_state(state: Dictionary) -> void:
+## The cash line of the card: "Cash €10,000.00", or the personal cash before a company exists.
+static func cash_text(state: Dictionary) -> String:
 	var company: Variant = state.get("company")
-	var has_company: bool = company is Dictionary
-	var cash: int = int(company.get("balance", {}).get("cashCents", 0)) if has_company else 0
-	_status.text = status_text(int(state.get("day", 0)), cash, has_company)
+	if company is Dictionary:
+		return "Company cash  %s" % MoneyFormat.format_cents(int((company as Dictionary).get("balance", {}).get("cashCents", 0)))
+	var me: Variant = state.get("me")
+	if me is Dictionary and (me as Dictionary).has("personalCashCents"):
+		return "Personal cash  %s" % MoneyFormat.format_cents(int((me as Dictionary)["personalCashCents"]))
+	return "No company yet"
 
 
-func _pill() -> PanelContainer:
+func show_state(state: Dictionary) -> void:
+	_status.text = cash_text(state)
+	for key: String in _bars:
+		(_bars[key] as NeedBar).set_value(FounderStatus.need(state, key))
+	var founder: Dictionary = FounderStatus.founder(state)
+	var burnout: String = FounderStatus.burnout_text(state)
+	_activity.text = burnout if burnout != "" else (FounderStatus.activity_label(str(founder.get("activity", ""))) if not founder.is_empty() else "")
+	_productivity.text = FounderStatus.productivity_text(state)
+	if not founder.is_empty() and _clock_label.text.begins_with("Day -"):
+		_clock_label.text = "Day %d" % int(state.get("day", 0))
+
+
+## The clock line, refreshed by the world a few times a second from ApiClient.clock.
+func set_clock(text: String, is_night: bool) -> void:
+	if text != "":
+		_clock_label.text = text
+	_sun.night = is_night
+
+
+## "Downtown" banner with the district description, shown for a few seconds.
+func show_district(title: String, description: String = "") -> void:
+	if title == "":
+		return
+	_banner_title.text = title
+	_banner_text.text = description
+	_banner_text.visible = description != ""
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	if not is_inside_tree():
+		_banner.modulate.a = 1.0
+		return
+	_banner_tween = create_tween()
+	_banner_tween.tween_property(_banner, "modulate:a", 1.0, 0.35)
+	_banner_tween.tween_interval(BANNER_SECONDS)
+	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.8)
+
+
+func clock_text() -> String:
+	return _clock_label.text
+
+
+func activity_text() -> String:
+	return _activity.text
+
+
+func bar(key: String) -> NeedBar:
+	return _bars.get(key)
+
+
+func banner_text() -> String:
+	return _banner_title.text
+
+
+func _label(text: String, size_px: int, color: Color) -> Label:
+	var l: Label = Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size_px)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _pill(radius: int) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = SURFACE
 	box.border_color = LINE
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(18)
+	box.set_corner_radius_all(radius)
 	box.content_margin_left = 16
 	box.content_margin_right = 16
-	box.content_margin_top = 8
-	box.content_margin_bottom = 8
+	box.content_margin_top = 10
+	box.content_margin_bottom = 10
 	panel.add_theme_stylebox_override("panel", box)
 	return panel

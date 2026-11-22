@@ -40,8 +40,10 @@ func apply_players(players: Array, now_ms: int) -> void:
 			avatar = RemoteAvatar.new(id)
 			avatars[id] = avatar
 			avatar.set_tier(str(_tiers.get(id, "neutral")))
+			avatar.apply_presence(entry, now_ms) # name known before listeners see the avatar
 			add_child(avatar)
 			avatar_added.emit(avatar)
+			continue
 		avatar.apply_presence(entry, now_ms)
 
 
