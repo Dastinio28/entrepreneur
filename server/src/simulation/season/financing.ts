@@ -10,7 +10,7 @@ import { ACCOUNTS } from '../../../../shared/constants/accounts.ts';
 import type { JournalEntryDraft, Tick } from '../../../../shared/models/index.ts';
 import { postEntry, toEntry } from '../finance/ledger.ts';
 import { incomeStatement } from '../finance/statements.ts';
-import { productsOf } from './engine.ts';
+import { productsOf } from './queries.ts';
 import { companyKpis } from './ranking.ts';
 import type { Company, SeasonState } from './state.ts';
 

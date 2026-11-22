@@ -1,80 +1,236 @@
 /**
- * Season persistence v1: a versioned JSON snapshot written atomically (temp file + rename).
- * The ledger is stored as its journal and rebuilt by re-posting every entry, so a loaded
- * season passes the same validation as a live one. Decided by default (night of 22/11): JSON
- * snapshots first; the SQLite schema in migrations/ stays the target for Phase 6.
+ * Season persistence on SQLite (one database file per season, see migrations/season).
+ *
+ * - Every accepted human command is appended to the `commands` table BEFORE it is applied
+ *   (write-ahead log); a retried (participant, command id) returns the stored result.
+ * - Snapshots (state + journal rows + projections) are written in one transaction.
+ * - Recovery = newest valid snapshot + replay of the commands logged after it. A snapshot that fails
+ *   its checksum, does not parse, or whose journal does not replay is skipped for the next older one.
+ * - Rotating backups (`.bak1` newest … `.bak3`) are written with the SQLite online backup API. If the
+ *   main file is unreadable the newest recoverable backup replaces it (the broken file is kept aside).
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { JournalEntry } from '../../../shared/models/index.ts';
-import { createLedger, entriesOf, postEntry, registerEntity } from '../simulation/finance/ledger.ts';
+import { runAiAgents } from '../ai/agent.ts';
+import { applyCommand, stepDay } from '../simulation/season/engine.ts';
+import type { CommandResult } from '../simulation/season/engine.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
+import { applyMigrations, SEASON_MIGRATIONS_DIR } from './migrate.ts';
+import { listSnapshots, restoreSnapshot, writeSnapshot } from './season-snapshot.ts';
+import { openDatabase } from './sql-client.ts';
+import type { SqlClient } from './sql-client.ts';
 
-export const SAVE_FORMAT = 'entrepreneur-season';
-export const SAVE_VERSION = 1;
-
-interface SaveFile {
-  readonly format: typeof SAVE_FORMAT;
-  readonly version: number;
-  readonly state: Omit<SeasonState, 'ledger'>;
-  readonly journal: readonly JournalEntry[];
-}
-
-export function serializeSeason(state: SeasonState): string {
-  const { ledger, ...rest } = state;
-  const file: SaveFile = { format: SAVE_FORMAT, version: SAVE_VERSION, state: rest, journal: entriesOf(ledger) };
-  return JSON.stringify(file);
-}
-
-export function deserializeSeason(text: string): SeasonState {
-  const file = JSON.parse(text) as SaveFile;
-  if (file.format !== SAVE_FORMAT) throw new Error('Not an ENTREPRENEUR season save');
-  if (file.version !== SAVE_VERSION) throw new Error(`Unsupported save version ${file.version}`);
-  let ledger = createLedger(file.state.seasonId);
-  for (const p of file.state.participants) ledger = registerEntity(ledger, p.personEntityId, 'person');
-  for (const c of file.state.companies) ledger = registerEntity(ledger, c.id, 'company');
-  for (const entry of file.journal) ledger = postEntry(ledger, entry);
-  return { ...file.state, ledger } as SeasonState;
-}
-
-/** Number of rotated backups kept next to the season file (`.bak1` newest … `.bak3` oldest). */
+/** Number of rotated backups kept next to the season database (`.bak1` newest … `.bak3` oldest). */
 export const BACKUP_COUNT = 3;
 
 export function backupPath(path: string, n: number): string {
   return `${path}.bak${n}`;
 }
 
-/**
- * Writes the season atomically. The previous good file is rotated into `.bak1..bak3` first, so a
- * corrupted or half-written save never leaves the season without a recoverable copy.
- */
-export function saveSeason(path: string, state: SeasonState): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, serializeSeason(state), 'utf8');
-  if (existsSync(path)) {
-    for (let n = BACKUP_COUNT - 1; n >= 1; n--) {
-      if (existsSync(backupPath(path, n))) renameSync(backupPath(path, n), backupPath(path, n + 1));
-    }
-    copyFileSync(path, backupPath(path, 1));
+export interface LoggedCommand {
+  readonly sequence: number;
+  readonly tick: number;
+  readonly result: CommandResult | undefined;
+}
+
+export interface SeasonRecovery {
+  readonly store: SeasonStore;
+  readonly state: SeasonState;
+  /** Which copy was loaded: the main file or a backup number. */
+  readonly source: 'main' | `backup${number}`;
+  /** Commands replayed on top of the snapshot. */
+  readonly replayedCommands: number;
+  /** Why newer copies or snapshots were skipped (empty when nothing was wrong). */
+  readonly warnings: readonly string[];
+}
+
+function openSeasonDb(path: string, nowMs: number): SqlClient {
+  const db = openDatabase(path);
+  try {
+    applyMigrations(db, SEASON_MIGRATIONS_DIR, nowMs);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
   }
-  renameSync(tmp, path);
+}
+
+export class SeasonStore {
+  readonly path: string;
+  readonly db: SqlClient;
+  private lastSequence: number;
+  private pendingBackup: Promise<void> = Promise.resolve();
+
+  private constructor(path: string, db: SqlClient) {
+    this.path = path;
+    this.db = db;
+    this.lastSequence = db.get<{ n: number }>('SELECT COALESCE(MAX(sequence), 0) AS n FROM commands')?.n ?? 0;
+  }
+
+  /** Wraps an already opened and migrated season database (used by recovery). */
+  static wrap(path: string, db: SqlClient): SeasonStore {
+    return new SeasonStore(path, db);
+  }
+
+  /** Creates the database of a brand-new season and writes its first snapshot. */
+  static create(path: string, state: SeasonState, meta: Readonly<Record<string, string>>, nowMs: number): SeasonStore {
+    if (existsSync(path)) throw new Error(`Season database already exists: ${path}`);
+    mkdirSync(dirname(path), { recursive: true });
+    const store = new SeasonStore(path, openSeasonDb(path, nowMs));
+    store.db.transaction(() => {
+      const put = (key: string, value: string) => store.db.run('INSERT OR REPLACE INTO season_meta (key, value) VALUES (?, ?)', key, value);
+      put('season_id', state.seasonId);
+      put('seed', state.seed);
+      put('capacity', String(state.capacity));
+      put('end_day', String(state.endDay));
+      for (const [k, v] of Object.entries(meta)) put(k, v);
+    });
+    store.snapshot(state, nowMs);
+    return store;
+  }
+
+  /** Sequence number of the newest logged command (0 when the log is empty). */
+  get lastCommandSequence(): number {
+    return this.lastSequence;
+  }
+
+  /** The stored result of an already seen command id, if any (idempotent retries). */
+  findCommand(participantId: string, id: string): LoggedCommand | undefined {
+    const row = this.db.get<{ sequence: number; applied_after_tick: number; result_json: string | null }>('SELECT sequence, applied_after_tick, result_json FROM commands WHERE participant_id = ? AND id = ?', participantId, id);
+    if (row === undefined) return undefined;
+    return { sequence: row.sequence, tick: row.applied_after_tick, result: row.result_json === null ? undefined : (JSON.parse(row.result_json) as CommandResult) };
+  }
+
+  /** Write-ahead: records the command as accepted before it is applied. Returns its sequence. */
+  appendCommand(input: { id: string; participantId: string; payload: unknown; tick: number; nowMs: number }): number {
+    const type = typeof input.payload === 'object' && input.payload !== null && typeof (input.payload as { type?: unknown }).type === 'string' ? (input.payload as { type: string }).type : 'UNKNOWN';
+    const sequence = this.lastSequence + 1;
+    this.db.run(
+      `INSERT INTO commands (sequence, id, participant_id, source, type, payload_json, applied_after_tick, status, received_at_ms)
+       VALUES (?, ?, ?, 'human', ?, ?, ?, 'accepted', ?)`,
+      sequence,
+      input.id,
+      input.participantId,
+      type,
+      JSON.stringify(input.payload ?? null),
+      input.tick,
+      input.nowMs,
+    );
+    this.lastSequence = sequence;
+    return sequence;
+  }
+
+  /** Stores the outcome of a logged command; a refusal flips the row to `rejected`. */
+  finishCommand(sequence: number, result: CommandResult): void {
+    if (result.ok) this.db.run('UPDATE commands SET result_json = ? WHERE sequence = ?', JSON.stringify(result), sequence);
+    else this.db.run("UPDATE commands SET status = 'rejected', reject_code = ?, result_json = ? WHERE sequence = ?", result.code, JSON.stringify(result), sequence);
+  }
+
+  snapshot(state: SeasonState, nowMs: number): void {
+    writeSnapshot(this.db, state, this.lastSequence, nowMs);
+  }
+
+  /** Rotates `.bak1..bak3` and writes a fresh `.bak1` with the online backup API. Calls are serialized. */
+  backup(): Promise<void> {
+    const run = async () => {
+      const tmp = `${this.path}.bak.tmp`;
+      rmSync(tmp, { force: true });
+      await this.db.backupTo(tmp);
+      for (let n = BACKUP_COUNT - 1; n >= 1; n--) if (existsSync(backupPath(this.path, n))) renameSync(backupPath(this.path, n), backupPath(this.path, n + 1));
+      renameSync(tmp, backupPath(this.path, 1));
+    };
+    this.pendingBackup = this.pendingBackup.then(run, run);
+    return this.pendingBackup;
+  }
+
+  async close(): Promise<void> {
+    await this.pendingBackup.catch(() => undefined);
+    this.db.close();
+  }
+}
+
+/** Re-applies the human commands logged after a snapshot, stepping AI and days exactly like the live loop. */
+function replayCommands(db: SqlClient, state: SeasonState, afterSequence: number): number {
+  const rows = db.all<{ participant_id: string; payload_json: string; applied_after_tick: number; status: string }>(
+    "SELECT participant_id, payload_json, applied_after_tick, status FROM commands WHERE sequence > ? AND source = 'human' ORDER BY sequence",
+    afterSequence,
+  );
+  let replayed = 0;
+  for (const row of rows) {
+    while (state.status === 'running' && state.day * 24 < row.applied_after_tick) {
+      runAiAgents(state);
+      stepDay(state);
+    }
+    if (row.status !== 'accepted') continue;
+    applyCommand(state, row.participant_id, JSON.parse(row.payload_json));
+    replayed += 1;
+  }
+  return replayed;
+}
+
+interface Attempt {
+  readonly state: SeasonState;
+  readonly replayed: number;
+}
+
+/** Tries the snapshots of one database file, newest first. Throws when none is usable. */
+function recoverFrom(db: SqlClient, warnings: string[], label: string): Attempt {
+  const check = db.get<{ quick_check: string }>('PRAGMA quick_check');
+  if (check?.quick_check !== 'ok') throw new Error(`${label}: integrity check failed`);
+  for (const row of listSnapshots(db)) {
+    try {
+      const state = restoreSnapshot(db, row);
+      const replayed = replayCommands(db, state, row.last_command_sequence);
+      return { state, replayed };
+    } catch (error) {
+      warnings.push(`${label}: snapshot ${row.tick} skipped: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  throw new Error(`${label}: no usable snapshot`);
 }
 
 /**
- * Loads the season, falling back to the newest readable backup when the main file is corrupt.
- * Returns undefined only when no file exists at all; throws when every copy is unreadable.
+ * Opens a season database and recovers its state. Returns undefined when neither the main file nor
+ * any backup exists; throws when files exist but none is recoverable.
  */
-export function loadSeason(path: string): SeasonState | undefined {
-  const candidates = [path, ...Array.from({ length: BACKUP_COUNT }, (_, i) => backupPath(path, i + 1))].filter((p) => existsSync(p));
+export function recoverSeason(path: string, nowMs: number): SeasonRecovery | undefined {
+  const all: { source: SeasonRecovery['source']; file: string }[] = [{ source: 'main', file: path }];
+  for (let n = 1; n <= BACKUP_COUNT; n++) all.push({ source: `backup${n}`, file: backupPath(path, n) });
+  const candidates = all.filter((c) => existsSync(c.file));
   if (candidates.length === 0) return undefined;
-  let lastError: unknown;
+  const warnings: string[] = [];
   for (const candidate of candidates) {
+    // Backups are tried on a copy so the backup file itself is never modified.
+    const file = candidate.source === 'main' ? path : `${path}.candidate`;
+    if (candidate.source !== 'main') {
+      rmSync(file, { force: true });
+      copyFileSync(candidate.file, file);
+    }
+    let db: SqlClient | undefined;
     try {
-      return deserializeSeason(readFileSync(candidate, 'utf8'));
+      db = openSeasonDb(file, nowMs);
+      const attempt = recoverFrom(db, warnings, candidate.source);
+      if (candidate.source !== 'main') {
+        db.close();
+        db = undefined;
+        quarantine(path, nowMs);
+        renameSync(file, path);
+        db = openSeasonDb(path, nowMs);
+      }
+      const store = SeasonStore.wrap(path, db);
+      return { store, state: attempt.state, source: candidate.source, replayedCommands: attempt.replayed, warnings };
     } catch (error) {
-      lastError = error;
+      warnings.push(`${candidate.source}: ${error instanceof Error ? error.message : String(error)}`);
+      db?.close();
+      if (candidate.source !== 'main') rmSync(file, { force: true });
     }
   }
-  throw lastError;
+  throw new Error(`Season database ${path} is not recoverable: ${warnings.join('; ')}`);
+}
+
+/** Moves an unreadable main database (and its WAL files) aside, keeping it for inspection. */
+function quarantine(path: string, nowMs: number): void {
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (existsSync(path + suffix)) renameSync(path + suffix, `${path}.corrupt-${nowMs}${suffix}`);
+  }
 }

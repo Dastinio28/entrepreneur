@@ -1,4 +1,4 @@
-Status: Phase 0 — 2026-11-21 — living document
+Status: Phase 0 design, protocol v1 implemented 2026-11-22 (see "Implementation status") — living document
 
 # ENTREPRENEUR — Multiplayer Design
 
@@ -216,17 +216,50 @@ Godot's `JSON.parse` returns every number as `float`. Rules for the client:
 | Time sync | Offset estimation with simulated latency; interpolated clock never runs ahead of confirmed ticks |
 | Godot client | Decoding of every message fixture, `int()` casts of money and ticks, string ids, serialization of commands without decimals |
 
-## Implementation status (2026-11-22)
+## Implementation status (2026-11-22, build round 1)
 
-v1 server: `server/src/networking/game-server.ts` (`npm run server`, port 7420, 127.0.0.1 only).
-Endpoints `POST /login {name, secret}`, `GET /state`, `POST /command`, `GET /health`. Bodies are
-capped at 16 KB, malformed JSON gets 400, missing or stale tokens 401, refused commands 422 with a
-code. A new login invalidates the previous token. The clock (`ENTREPRENEUR_MS_PER_DAY`, default
-5,000 ms per game day) runs only on the server; autosave every 10 days and on shutdown; on restart
-the server resumes the saved season; at the end it archives the rankings and opens a new season.
-The Godot client (`client/scripts/net/api_client.gd`) polls `/state` every second and reconnects
-transparently after a server restart. Tests: `tests/multiplayer/game-server.test.ts` (3 clients,
-invalid commands, reconnection, restart without loss, season end and archive).
+Server: `server/src/networking/` (`npm run server`, port 7420, 127.0.0.1 only). Codecs and limits:
+`shared/schemas/protocol/messages.ts`. Client: `client/scripts/net/api_client.gd` (WebSocketPeer) and
+`net_protocol.gd` (frame codec, backoff, integer rule).
+
+**Implemented (protocol v1, `/v1/ws`):**
+- Envelope `{v, type, seq, payload}` with a per-direction `seq`; a client `seq` that does not increase is refused.
+  Text frames only: a binary frame gets `MALFORMED_MESSAGE` and close 1003. Client frames over 16 KB get
+  `MESSAGE_TOO_LARGE` (close 1009); server frames are capped at 1 MB. A wrong `v` gets `UNSUPPORTED_VERSION` and closes.
+- Client messages: `hello`, `join_season`, `command`, `ping`, `resync`. Server messages: `welcome`, `season_snapshot`,
+  `tick_update`, `command_result`, `season_status`, `error`, `pong`. Payloads are validated with zod; unknown types,
+  extra fields and malformed JSON never reach the simulation.
+- `hello` must come first (10 s timeout, close 4401). Sign-in is still the local seat login
+  `POST /login {name, secret}`; its token goes into `hello`. Tokens live in memory, so after a server restart the
+  client signs in again before reconnecting. Email accounts, argon2id and `/v1/auth/*` are Phase 6.
+- `welcome` is followed by a full `season_snapshot`. After every simulated day each connected seat gets a
+  `tick_update`, and the sender of a command gets one right after it. **Deviation from section 4:** snapshot and
+  update carry the whole participant view (`view`, the object `buildView` has always produced) plus `tick`,
+  `gameDate` and `serverTimeMs`, not separate `you`, `market` and `competitors` fields and not deltas; a view is
+  about 10-20 KB. `welcome.catalog` carries segments, command types and limits only.
+- Commands: `command_result {commandId, status: accepted|rejected|duplicate, ok, code, message, id?, appliedAfterTick,
+  sequence}`. Every command is written to the `commands` table before it is applied. A repeated
+  (participant, commandId) returns `duplicate` with the stored result and applies nothing. Rejections use the engine
+  codes (for example `INSUFFICIENT_FUNDS`), which differ from the catalog in section 5.1; aligning them is open.
+- Limits: 30-message burst and 10 per second per connection (`RATE_LIMITED`, close 1008 after 20 violations);
+  5 commands per second per participant. Heartbeat: the client pings every 15 s and the server closes a connection
+  silent for 45 s. Newest connection wins (`SESSION_REPLACED`, close 4409). A planned stop sends `SERVER_RESTARTING`
+  and closes with 1012. When a season ends every client gets `season_status {status: archived, nextSeasonId}` and is
+  closed with 4410; tokens are void in the new season, so the client signs in again.
+- Client reconnection: backoff 1 s doubling to 30 s with 25 % jitter; commands without a result are resent with the
+  same id after reconnecting; close 4409 stops the retry loop (the seat is open elsewhere).
+- Deprecated fallback kept: `GET /state` and `POST /command` (header `Deprecation: true`), `GET /health`, `GET /v1/health`.
+- The clock runs on the server only (`ENTREPRENEUR_MS_PER_DAY`, default 5000 ms per game day). Persistence and recovery
+  (SQLite, a snapshot every game day, replay of the command log) are described in ARCHITECTURE.md section 7.
+
+**Not implemented yet:** `resume` (a fresh snapshot is always sent), `notification`, the season lifecycle before
+`running` (`scheduled`, `open`), `/v1/auth/*`, per-IP auth throttling, time-sync interpolation in the client, and
+catch-up of ticks missed during downtime (the clock resumes from the recovered day).
+
+**Tests:** `tests/multiplayer/websocket.test.ts` (3 clients, visibility, malformed and oversized frames, duplicate ids,
+rate limits, resume and replacement, restart and season end), `game-server.test.ts`, `security.test.ts`, `load.test.ts`
+(HTTP fallback), `tests/persistence/`, `client/tests/unit/test_net_protocol.gd`, and the end-to-end
+`node tools/net-smoke.mjs` (real server, real Godot client; the server process is killed and restarted).
 
 
 ## Security checks (night of 22/11)

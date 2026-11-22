@@ -14,7 +14,11 @@ import {
 } from '../../server/src/simulation/season/engine.ts';
 import { computeRankings } from '../../server/src/simulation/season/ranking.ts';
 import type { SeasonState } from '../../server/src/simulation/season/state.ts';
-import { deserializeSeason, serializeSeason } from '../../server/src/persistence/season-store.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serializeLegacySeason as serializeSeason } from '../../server/src/persistence/legacy-json.ts';
+import { recoverSeason, SeasonStore } from '../../server/src/persistence/season-store.ts';
 
 function runToEnd(state: SeasonState, log: AiDecisionLog[] = []): AiDecisionLog[] {
   while (state.status === 'running') {
@@ -154,7 +158,7 @@ describe('full AI season', () => {
     expect(serializeSeason(a)).not.toBe(serializeSeason(c));
   });
 
-  it('save → load → continue gives the same result as an uninterrupted season', () => {
+  it('SQLite save → recover → continue gives the same result as an uninterrupted season', async () => {
     const straight = createSeason({ seasonId: 'p', seed: 'persist', humans: [], lengthDays: 300 });
     runToEnd(straight);
     const resumed = createSeason({ seasonId: 'p', seed: 'persist', humans: [], lengthDays: 300 });
@@ -162,9 +166,17 @@ describe('full AI season', () => {
       runAiAgents(resumed);
       stepDay(resumed);
     }
-    const reloaded = deserializeSeason(serializeSeason(resumed));
+    const dir = mkdtempSync(join(tmpdir(), 'entrepreneur-resume-'));
+    const path = join(dir, 'p.sqlite');
+    const store = SeasonStore.create(path, resumed, {}, 1);
+    await store.close();
+    const recovered = recoverSeason(path, 2)!;
+    const reloaded = recovered.state;
+    await recovered.store.close();
+    rmSync(dir, { recursive: true, force: true });
     runToEnd(reloaded);
-    expect(serializeSeason(reloaded)).toBe(serializeSeason(straight));
+    // Compared as data: the journal read back from SQLite lists the same fields in another key order.
+    expect(JSON.parse(serializeSeason(reloaded))).toEqual(JSON.parse(serializeSeason(straight)));
   });
 
   it('rankings put bankrupt companies last and expose the five secondary rankings', () => {

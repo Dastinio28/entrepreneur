@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`golden determinism > AI-only season with a fixed seed reproduces the recorded fingerprint 1`] = `
+{
+  "day": 720,
+  "entries": 7462,
+  "journal": "aaa4d08f7f80a75eb6569a1b3554b260269d0dd379df03bb62af259fe9562835",
+  "rankings": "d9294422236d0533bbb9963544cb8d2db7f4cbb5790805450a648f41b4b3e2f5",
+  "state": "15f852f994659c8bc2b33ef3319529fc901e0ba1025d32fc0c7d29b40a2d2ecd",
+}
+`;
+
+exports[`golden determinism > a scripted human season reproduces the recorded fingerprint and command results 1`] = `
+{
+  "day": 720,
+  "entries": 7037,
+  "journal": "5bdfe973f7fa5954495a1b8ba735494c24d8221df2c01fc0aafa3db803fdd487",
+  "rankings": "944f522f4599e09e0a8dc3fce67811d972efc3d9961cdde45061a1774314d601",
+  "results": "abeee6b0e9a37dd911299861b3173f0b92a3372ec35995996cca412bdf7de44e",
+  "state": "7886b69392d0cae893a9d56e38bf25fdebe0271c6245fe45930e1e3a06057c0a",
+}
+`;

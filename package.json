@@ -18,13 +18,16 @@
     "check": "npm run typecheck && npm run test && npm run client:test",
     "sim": "node tools/sim.ts",
     "server": "node server/src/main.ts",
-    "build:windows": "node tools/godot.mjs --headless --path client --export-release \"Windows Desktop\" ../build/windows/ENTREPRENEUR.exe"
+    "build:windows": "node tools/godot.mjs --headless --path client --export-release \"Windows Desktop\" ../build/windows/ENTREPRENEUR.exe",
+    "net:smoke": "node tools/net-smoke.mjs"
   },
   "dependencies": {
+    "ws": "^8.23.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.2",
     "fast-check": "^4.10.3",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"

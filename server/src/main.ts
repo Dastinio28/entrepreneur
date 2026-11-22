@@ -1,7 +1,8 @@
 /**
  * Local server entry point: `npm run server`.
  * Env: ENTREPRENEUR_PORT (default 7420), ENTREPRENEUR_MS_PER_DAY (default 5000 = a 24-month
- * season in one hour), ENTREPRENEUR_SEATS (human seats, default 3), ENTREPRENEUR_DATA.
+ * season in one hour), ENTREPRENEUR_SEATS (human seats, default 3), ENTREPRENEUR_DATA (data
+ * directory, default `server-data`: global.sqlite and seasons/<id>.sqlite with rotating backups).
  */
 import { join } from 'node:path';
 import { GameServer } from './networking/game-server.ts';
@@ -13,9 +14,13 @@ const server = new GameServer({
   humanSeats: Number(process.env.ENTREPRENEUR_SEATS ?? 3),
   seasonLengthDays: 720,
 });
+for (const note of server.bootNotes) console.log(`[boot] ${note}`);
 const port = await server.start();
-console.log(`ENTREPRENEUR server on http://127.0.0.1:${port} — ${server.season.seasonId}, day ${server.season.day}`);
+console.log(`ENTREPRENEUR server on http://127.0.0.1:${port} (WebSocket /v1/ws) — ${server.season.seasonId}, day ${server.season.day}`);
+let stopping = false;
 const shutdown = () => {
+  if (stopping) return;
+  stopping = true;
   void server.stop().then(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
