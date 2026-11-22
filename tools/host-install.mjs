@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 // Installs (or updates) the permanent online server on this PC:
-//   %LOCALAPPDATA%\EntrepreneurHost\
+//   %USERPROFILE%\EntrepreneurHost\
 //     server\            copy of build/windows/server (portable Node + game server)
 //     playitd.exe        playit.gg tunnel agent (official signed build), playit.secret (agent key)
 //     host-cert.pem/key  certificate pinned by the game (client/data/online_server.crt)
-//     host.ps1           supervisor: keeps the server and the tunnel running, restarts them if they stop
+//     host-supervisor.mjs supervisor (run by node.exe under conhost --headless): keeps the server and the tunnel running, restarts them if they stop
 //     logs\              server.log, playitd.log (rotated at 5 MB)
-// and a Windows scheduled task "ENTREPRENEUR Online Server" that starts host.ps1 hidden at logon.
+// and a Windows scheduled task "ENTREPRENEUR Online Server" that starts the supervisor hidden at logon.
 //   npm run build:windows && npm run package:windows && npm run host:install
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
-const host = join(process.env.LOCALAPPDATA, 'EntrepreneurHost');
+// In the user profile, not AppData\Local: apps installed from the Store (MSIX) see a virtualized
+// AppData, and the scheduled task must find the same files.
+const host = join(homedir(), 'EntrepreneurHost');
 const built = join(root, 'build', 'windows', 'server');
 const TASK = 'ENTREPRENEUR Online Server';
 for (const need of ['playitd.exe', 'playit.secret', 'host-cert.pem', 'host-key.pem']) {
@@ -27,7 +30,7 @@ const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-NonIntera
 ps(`
 $t = Get-ScheduledTask -TaskName '${TASK}' -ErrorAction SilentlyContinue
 if ($t) { Stop-ScheduledTask -TaskName '${TASK}' -ErrorAction SilentlyContinue }
-Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*EntrepreneurHost*' -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.ExecutablePath -like '*\EntrepreneurHost\*' -or $_.CommandLine -like '*host-supervisor.mjs*') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
 `);
 
@@ -36,45 +39,66 @@ cpSync(built, join(host, 'server'), { recursive: true });
 mkdirSync(join(host, 'logs'), { recursive: true });
 
 const data = join(process.env.APPDATA, 'Godot', 'app_userdata', 'ENTREPRENEUR', 'server-data');
-writeFileSync(join(host, 'host.ps1'), `# ENTREPRENEUR online server supervisor (written by tools/host-install.mjs; do not edit here).
-$ErrorActionPreference = 'Continue'
-$H = '${host}'
-$Logs = Join-Path $H 'logs'
-$env:ENTREPRENEUR_PORT = '7420'
-$env:ENTREPRENEUR_HOST = '127.0.0.1'
-$env:ENTREPRENEUR_TLS_PORT = '7421'
-$env:ENTREPRENEUR_TLS_CERT = Join-Path $H 'host-cert.pem'
-$env:ENTREPRENEUR_TLS_KEY = Join-Path $H 'host-key.pem'
-$env:ENTREPRENEUR_DATA = '${data}'
-$env:ENTREPRENEUR_LEGACY_LOGIN = '0'
-$env:ENTREPRENEUR_SEATS = '8'
+rmSync(join(host, 'host.ps1'), { force: true });
+writeFileSync(join(host, 'host-supervisor.mjs'), `// ENTREPRENEUR online server supervisor (written by tools/host-install.mjs; do not edit here).
+// Keeps the game server and the playit.gg tunnel agent running; restarts them if they stop.
+import { spawn } from 'node:child_process';
+import { createConnection } from 'node:net';
+import { mkdirSync, openSync, renameSync, statSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 
-function Rotate($name) {
-  $f = Join-Path $Logs $name
-  if ((Test-Path $f) -and (Get-Item $f).Length -gt 5MB) { Move-Item $f "$f.1" -Force }
-}
-function Start-Server {
-  Rotate 'server.log'
-  Start-Process -FilePath (Join-Path $H 'server\\node.exe') -ArgumentList ('"' + (Join-Path $H 'server\\server\\src\\main.ts') + '"') -WorkingDirectory (Join-Path $H 'server') -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Logs 'server.log') -RedirectStandardError (Join-Path $Logs 'server.err.log') -PassThru
-}
-function Start-Tunnel {
-  Rotate 'playitd.log'
-  Start-Process -FilePath (Join-Path $H 'playitd.exe') -ArgumentList @('--secret-path', ('"' + (Join-Path $H 'playit.secret') + '"'), '--platform-docker', '--socket-path', '\\\\.\\pipe\\entrepreneur-playit', '-l', ('"' + (Join-Path $Logs 'playitd.log') + '"')) -WorkingDirectory $H -WindowStyle Hidden -PassThru
-}
+const H = ${JSON.stringify(host)};
+const LOGS = join(H, 'logs');
+const PIPE = ['', '', '.', 'pipe', 'entrepreneur-playit'].join(String.fromCharCode(92)); // the named pipe of playitd
+mkdirSync(LOGS, { recursive: true });
+const env = {
+  ...process.env,
+  ENTREPRENEUR_PORT: '7420',
+  ENTREPRENEUR_HOST: '127.0.0.1',
+  ENTREPRENEUR_TLS_PORT: '7421',
+  ENTREPRENEUR_TLS_CERT: join(H, 'host-cert.pem'),
+  ENTREPRENEUR_TLS_KEY: join(H, 'host-key.pem'),
+  ENTREPRENEUR_DATA: ${JSON.stringify(data)},
+  ENTREPRENEUR_LEGACY_LOGIN: '0',
+  ENTREPRENEUR_SEATS: '8',
+};
+delete env.ENTREPRENEUR_PARENT_PID;
 
-$server = $null; $tunnel = $null
-while ($true) {
-  if ($server -eq $null -or $server.HasExited) {
-    $busy = Get-NetTCPConnection -LocalPort 7420 -State Listen -ErrorAction SilentlyContinue
-    if (-not $busy) { $server = Start-Server }
-  }
-  if ($tunnel -eq $null -or $tunnel.HasExited) { $tunnel = Start-Tunnel }
-  Start-Sleep -Seconds 15
+function log(name) {
+  const file = join(LOGS, name);
+  if (existsSync(file) && statSync(file).size > 5 * 1024 * 1024) renameSync(file, file + '.1');
+  return openSync(file, 'a');
 }
+function portBusy(port) {
+  return new Promise((resolve) => {
+    const s = createConnection(port, '127.0.0.1');
+    s.once('connect', () => { s.destroy(); resolve(true); });
+    s.once('error', () => resolve(false));
+  });
+}
+function keep(name, start) {
+  let child = null;
+  const run = async () => {
+    if (child) return;
+    child = await start();
+    if (!child) { setTimeout(run, 15000); return; }
+    child.once('exit', () => { child = null; setTimeout(run, 5000); });
+  };
+  run();
+}
+keep('server', async () => {
+  if (await portBusy(7420)) return null; // a server already runs (for example started by the game)
+  const out = log('server.log');
+  return spawn(join(H, 'server', 'node.exe'), [join(H, 'server', 'server', 'src', 'main.ts')], { cwd: join(H, 'server'), env, windowsHide: true, stdio: ['ignore', out, out] });
+});
+keep('tunnel', async () => {
+  const out = log('playitd.out.log');
+  return spawn(join(H, 'playitd.exe'), ['--secret-path', join(H, 'playit.secret'), '--platform-docker', '--socket-path', PIPE, '-l', join(LOGS, 'playitd.log')], { cwd: H, windowsHide: true, stdio: ['ignore', out, out] });
+});
 `);
 
 ps(`
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${join(host, 'host.ps1')}"'
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless "${join(host, 'server', 'node.exe')}" "${join(host, 'host-supervisor.mjs')}"'
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
