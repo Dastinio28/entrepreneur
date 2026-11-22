@@ -86,8 +86,10 @@ export function monthlyClose(state: SeasonState, company: Company): void {
   }
   const owed = balanceOf(state.ledger, id, ACCOUNTS.ACCRUED_PAYROLL.code);
   if (owed > 0) {
-    if (cashOf(state, id) >= owed) {
-      entry(state, 'PAYROLL_PAYMENT', 'Payroll paid', [line(id, ACCOUNTS.ACCRUED_PAYROLL.code, owed, 0), line(id, ACCOUNTS.CASH.code, 0, owed)]);
+    // Payments are capped at cash (ECONOMY_RULES 21): pay what the cash allows, the rest stays overdue and is retried daily.
+    const paid = Math.min(owed, cashOf(state, id));
+    if (paid > 0) entry(state, 'PAYROLL_PAYMENT', 'Payroll paid', [line(id, ACCOUNTS.ACCRUED_PAYROLL.code, paid, 0), line(id, ACCOUNTS.CASH.code, 0, paid)]);
+    if (paid === owed) {
       company.payrollOverdueSinceDay = null;
     } else {
       payrollOnTime = false;
@@ -104,11 +106,13 @@ export function monthlyClose(state: SeasonState, company: Company): void {
   }
 
   // 4. Loan instalments: interest on the outstanding balance, then equal principal.
+  let loanMissed = false;
   for (const loan of company.loans) {
     const interest = Math.round((loan.outstandingCents * loan.annualRateBp) / (10000 * 12));
     const principal = Math.min(loan.outstandingCents, Math.ceil(loan.principalCents / loan.termMonths));
     if (cashOf(state, id) < interest + principal) {
       payrollOnTime = false;
+      loanMissed = true;
       company.payrollOverdueSinceDay ??= state.day; // a missed instalment starts the same 60-day clock
       state.news.push({ day: state.day, text: `${company.name} missed a loan instalment.` });
       notifyCompany(state, company, { kind: 'loan_missed', severity: 'critical', title: 'Loan instalment missed', body: `${company.name} could not pay a loan instalment of €${Math.round((interest + principal) / 100).toLocaleString('en-GB')}.` });
@@ -121,6 +125,8 @@ export function monthlyClose(state: SeasonState, company: Company): void {
     loan.monthsPaid += 1;
   }
   company.loans = company.loans.filter((l) => l.outstandingCents > 0);
+  // Everything owed is settled: the overdue clock stops (a missed instalment alone must not outlive its cause).
+  if (!loanMissed && balanceOf(state.ledger, id, ACCOUNTS.ACCRUED_PAYROLL.code) === 0) company.payrollOverdueSinceDay = null;
 
   // 5. Snapshot for KPIs and rankings.
   const is = incomeStatement(state.ledger, id, startOfPeriod, tickOf(state) - 1);

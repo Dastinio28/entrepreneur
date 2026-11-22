@@ -1,20 +1,35 @@
 /**
  * Season clock: advances the authoritative simulation by one game day.
  */
+import { ACCOUNTS } from '../../../../shared/constants/accounts.ts';
+import { balanceOf } from '../finance/ledger.ts';
 import { developProducts } from './development.ts';
 import { updateEvents } from './events.ts';
-import { withRng } from './helpers.ts';
+import { entry, line, withRng } from './helpers.ts';
 import { resolveHireOffers, sweepHireOffers } from './hiring.ts';
 import { growMarket, runMarket } from './market.ts';
 import { spendMarketing } from './marketing.ts';
 import { monthlyClose } from './monthly-close.ts';
 import { checkCompanyAlerts, notify, notifyCompany } from './notifications.ts';
 import { motivationDrift, refreshCandidates } from './people.ts';
-import { productsOf } from './queries.ts';
+import { cashOf, productsOf } from './queries.ts';
 import { computeRankings } from './ranking.ts';
 import { BANKRUPTCY_DAYS } from './rules.ts';
 import type { Company, SeasonState } from './state.ts';
 import { DAYS_PER_MONTH } from './state.ts';
+
+/** Daily retry of unpaid payroll: whatever cash the company has goes to the arrears (ECONOMY_RULES 21). */
+function settleArrears(state: SeasonState, company: Company): void {
+  if (company.payrollOverdueSinceDay === null) return;
+  const owed = balanceOf(state.ledger, company.id, ACCOUNTS.ACCRUED_PAYROLL.code);
+  const paid = Math.min(owed, cashOf(state, company.id));
+  if (paid <= 0) return;
+  entry(state, 'PAYROLL_PAYMENT', 'Payroll arrears paid', [line(company.id, ACCOUNTS.ACCRUED_PAYROLL.code, paid, 0), line(company.id, ACCOUNTS.CASH.code, 0, paid)]);
+  if (paid === owed) {
+    company.payrollOverdueSinceDay = null;
+    notifyCompany(state, company, { kind: 'payroll_missed', severity: 'info', title: 'Payroll arrears cleared', body: `${company.name} paid the overdue salaries. The insolvency clock has stopped.` });
+  }
+}
 
 function checkBankruptcy(state: SeasonState, company: Company): void {
   if (company.payrollOverdueSinceDay === null || state.day - company.payrollOverdueSinceDay < BANKRUPTCY_DAYS) return;
@@ -82,6 +97,7 @@ export function stepDay(state: SeasonState): void {
     growMarket(state);
   }
   for (const c of active) {
+    settleArrears(state, c);
     checkBankruptcy(state, c);
     const expired = c.offers.filter((o) => o.expiresDay <= state.day);
     c.offers = c.offers.filter((o) => o.expiresDay > state.day);

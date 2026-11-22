@@ -3,20 +3,20 @@
 exports[`golden determinism > AI-only season with a fixed seed reproduces the recorded fingerprint 1`] = `
 {
   "day": 720,
-  "entries": 7461,
-  "journal": "be03a872df4ceddd4eb5530db29f43e39f6e046894049e9ef74f02162f51679a",
-  "rankings": "98487f2fb2c73697533d7b27804fd352c22a0e480ed7d9a08937a3d087c5f1f7",
-  "state": "7ef950c9eeecd4e39a085d19aceb843cd0df37e44cb80616e03328bbadc75e95",
+  "entries": 7683,
+  "journal": "be88e423b8f9c67522b31ebf55d0dcda10f59fb597f5d14709b371b59503142a",
+  "rankings": "974c95509ef9757128190abac3aa385f9bd38f9f2538ad85f83a058f1de72870",
+  "state": "92991101d6827eccfb20d939f89f0c0205267e547ae8ceb2e337491940baff6b",
 }
 `;
 
 exports[`golden determinism > a scripted human season reproduces the recorded fingerprint and command results 1`] = `
 {
   "day": 720,
-  "entries": 7045,
-  "journal": "664c9b8129ded2f1fa63c9f25965f95c0ffb6b8472ac05c5e4e172007956eadd",
-  "rankings": "1711f5adf18f54f785b1e6abfdadd1bea8bbe64481006a17509910c215373931",
-  "results": "1a918c7091bae7d25133cf552f3e4673df96460eef72270b9baf5b49694483c5",
-  "state": "38eb897784c89d11fb8b29b1fdb0ba9e6e6cd97cf26ff982c0c452ce507fc58b",
+  "entries": 7110,
+  "journal": "15208de66825e9a047152087132ec9c21115a9964a2b803580a2f623d5622abc",
+  "rankings": "f253c8d823a9a962e6e439749e029a0504f4013f512590afdee90d0b7b5c96d7",
+  "results": "ecb23b69c116238e320a2086c82cf57e420714388fe0960c1cc21f623651bf70",
+  "state": "eb67bace5bf2c444dd57667b7c1b2b3effb972566e49d656368428ea36fd9706",
 }
 `;
