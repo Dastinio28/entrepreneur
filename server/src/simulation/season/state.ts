@@ -1,0 +1,158 @@
+/**
+ * Season state: everything the authoritative server knows about one season. Plain data except
+ * the ledger, which is rebuilt from its journal when a season is loaded (persistence/season-store).
+ */
+import type { AiProfileId, RoleId, SegmentId } from '../../../../shared/constants/catalog-ids.ts';
+import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
+import type { Ledger } from '../finance/ledger.ts';
+import type { RngState } from '../random/prng.ts';
+
+export type SegmentMap<T> = Record<SegmentId, T>;
+
+export function segmentMap<T>(make: (id: SegmentId) => T): SegmentMap<T> {
+  const out = {} as SegmentMap<T>;
+  for (const id of SEGMENT_IDS) out[id] = make(id);
+  return out;
+}
+
+export interface Candidate {
+  readonly id: string;
+  readonly name: string;
+  readonly role: RoleId;
+  readonly skill: number;
+  readonly experienceYears: number;
+  readonly askingSalaryCents: number;
+  /** Day after which the candidate leaves the pool unhired. */
+  readonly availableUntilDay: number;
+}
+
+export interface Employee {
+  readonly id: string;
+  readonly name: string;
+  readonly role: RoleId;
+  readonly skill: number;
+  readonly experienceYears: number;
+  salaryCents: number;
+  motivation: number;
+  readonly hiredDay: number;
+}
+
+export type ProductStatus = 'in_development' | 'live' | 'retired';
+
+export interface Product {
+  readonly id: string;
+  readonly companyId: string;
+  readonly name: string;
+  readonly segments: SegmentId[];
+  priceCents: number;
+  status: ProductStatus;
+  /** Development point stock in milli-points. */
+  devMilli: number;
+  quality: number;
+  launchedDay: number | null;
+  /** Daily marketing budget in cents, split evenly over the product's segments. */
+  marketingDailyCents: number;
+  awarenessBp: SegmentMap<number>;
+  customers: SegmentMap<number>;
+  acquireCarryMilli: SegmentMap<number>;
+  churnCarryMilli: SegmentMap<number>;
+  /** Customers gained and lost during the current month, per segment (KPIs). */
+  gainedThisMonth: number;
+  lostThisMonth: number;
+}
+
+export interface PendingInvoice {
+  readonly amountCents: number;
+  readonly badDebtBp: number;
+  readonly dueDay: number;
+}
+
+export interface MonthlySnapshot {
+  readonly month: number;
+  readonly mrrCents: number;
+  readonly revenueCents: number;
+  readonly operatingProfitCents: number;
+  readonly cashCents: number;
+  readonly customers: number;
+  readonly churnedCustomers: number;
+  readonly payrollPaidOnTime: boolean;
+}
+
+export type CompanyStatus = 'active' | 'bankrupt';
+
+export interface Company {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly name: string;
+  readonly foundedDay: number;
+  status: CompanyStatus;
+  productIds: string[];
+  employees: Employee[];
+  pendingInvoices: PendingInvoice[];
+  /** First day payroll could not be paid in full; null when payroll is up to date. */
+  payrollOverdueSinceDay: number | null;
+  firstToMarketCount: number;
+  history: MonthlySnapshot[];
+}
+
+export interface Participant {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: 'human' | 'ai';
+  readonly personEntityId: string;
+  readonly aiProfileId: AiProfileId | null;
+  /** AI identity from data/competitors (company name to use), null for humans. */
+  readonly aiCompanyName: string | null;
+  companyId: string | null;
+  connected: boolean;
+}
+
+export interface MarketSegmentState {
+  potentialCustomers: number;
+  qualityExpectation: number;
+  /** First product that went live in this segment, for the first-mover bonus. */
+  firstLiveProductId: string | null;
+  firstLiveDay: number | null;
+}
+
+export interface ActiveEvent {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly startDay: number;
+  readonly endDay: number;
+  /** Segment the event applies to; null means every segment. */
+  readonly segment: SegmentId | null;
+  readonly effects: readonly { readonly target: string; readonly deltaBp: number }[];
+}
+
+export interface NewsItem {
+  readonly day: number;
+  readonly text: string;
+}
+
+export interface SeasonState {
+  readonly schemaVersion: 1;
+  readonly seasonId: string;
+  readonly seed: string;
+  readonly capacity: number;
+  /** Current simulation day (0-based). The engine advances one day per step. */
+  day: number;
+  readonly endDay: number;
+  status: 'running' | 'ended';
+  ledger: Ledger;
+  rng: RngState;
+  nextId: number;
+  participants: Participant[];
+  companies: Company[];
+  products: Product[];
+  candidates: Candidate[];
+  market: SegmentMap<MarketSegmentState>;
+  events: ActiveEvent[];
+  /** Event id → first day it may trigger again. */
+  eventCooldowns: Record<string, number>;
+  news: NewsItem[];
+}
+
+export const DAYS_PER_MONTH = 30;
+export const TICKS_PER_DAY = 24;

@@ -1,0 +1,163 @@
+/**
+ * AI competitors (AI_DESIGN.md). Rule-based, deterministic, no LLM. An agent reads the public
+ * market and its own books, then submits ordinary commands through `applyCommand`, so every
+ * AI decision passes the same validation as a human one.
+ */
+import type { SegmentId } from '../../../shared/constants/catalog-ids.ts';
+import { SEGMENT_IDS } from '../../../shared/constants/catalog-ids.ts';
+import { aiProfile, catalog, segmentData } from '../simulation/season/catalog.ts';
+import type { AiProfileData } from '../simulation/season/catalog.ts';
+import {
+  applyCommand,
+  cashOf,
+  companyById,
+  monthlyBurnOf,
+  mrrOf,
+  productsOf,
+} from '../simulation/season/engine.ts';
+import type { Command, CommandResult } from '../simulation/season/engine.ts';
+import type { Company, Participant, Product, SeasonState } from '../simulation/season/state.ts';
+
+/** Segments each profile starts in. The strategic entrepreneur picks the least crowded one. */
+const START_SEGMENTS: Record<string, SegmentId[]> = {
+  growth_hacker: ['freelancers', 'small_business'],
+  financial_manager: ['freelancers'],
+  innovator: ['freelancers', 'small_business'],
+  aggressive_competitor: ['freelancers'],
+};
+
+export interface AiDecisionLog {
+  readonly day: number;
+  readonly participantId: string;
+  readonly command: Command;
+  readonly result: CommandResult;
+}
+
+function submit(state: SeasonState, p: Participant, command: Command, log: AiDecisionLog[]): CommandResult {
+  const result = applyCommand(state, p.id, command);
+  log.push({ day: state.day, participantId: p.id, command, result });
+  return result;
+}
+
+function leastCrowdedSegment(state: SeasonState): SegmentId {
+  let best: SegmentId = 'freelancers';
+  let bestScore = -Infinity;
+  for (const s of SEGMENT_IDS) {
+    if (segmentData(s).sales.requirement === 'required') continue; // needs a sales team first
+    const rivals = state.products.filter((p) => p.status !== 'retired' && p.segments.includes(s)).length;
+    const score = segmentData(s).potentialCustomers * segmentData(s).referencePriceCents / (1 + rivals);
+    if (score > bestScore) {
+      bestScore = score;
+      best = s;
+    }
+  }
+  return best;
+}
+
+function targetPrice(state: SeasonState, profile: AiProfileData, product: Product): number {
+  const seg = segmentData(product.segments[0]!);
+  let price = Math.round((seg.referencePriceCents * profile.pricingStanceBp) / 10000);
+  const rivals = state.products.filter((p) => p.status === 'live' && p.companyId !== product.companyId && p.segments.includes(seg.id));
+  if (rivals.length > 0 && profile.adaptivity >= 50) {
+    const lowest = Math.min(...rivals.map((p) => p.priceCents));
+    const avg = rivals.reduce((n, p) => n + p.priceCents, 0) / rivals.length;
+    if (profile.id === 'aggressive_competitor') price = Math.max(Math.round(seg.referencePriceCents * 0.5), Math.round(lowest * 0.95));
+    else price = Math.round((price + avg * (profile.pricingStanceBp / 10000)) / 2);
+  }
+  const rules = catalog().product;
+  return Math.max(rules.minPriceCents, Math.min(rules.maxPriceCents, Math.round(price / 100) * 100));
+}
+
+/** Months of runway after adding `extraMonthly` of recurring cost, counting current MRR. */
+function runwayMonths(state: SeasonState, company: Company, extraMonthly = 0): number {
+  const net = monthlyBurnOf(state, company) + extraMonthly - mrrOf(state, company);
+  if (net <= 0) return 99;
+  return cashOf(state, company.id) / net;
+}
+
+function manageTeam(state: SeasonState, p: Participant, profile: AiProfileData, company: Company, log: AiDecisionLog[]): void {
+  const products = productsOf(state, company);
+  // Financial difficulty: below the minimum runway, cut costs (marketing first, then staff).
+  if (runwayMonths(state, company) < profile.minRunwayMonths) {
+    for (const prod of products) if (prod.marketingDailyCents > 0) submit(state, p, { type: 'SET_MARKETING_BUDGET', productId: prod.id, dailyBudgetCents: Math.floor(prod.marketingDailyCents / 2) }, log);
+    if (runwayMonths(state, company) < profile.minRunwayMonths / 2 && company.employees.length > 0) {
+      const last = company.employees[company.employees.length - 1]!;
+      submit(state, p, { type: 'FIRE_EMPLOYEE', employeeId: last.id }, log);
+    }
+    return;
+  }
+  // Growth: hire one person when runway stays comfortable after the hire.
+  const devs = company.employees.filter((e) => e.role === 'developer').length;
+  const marketers = company.employees.filter((e) => e.role === 'marketing_specialist').length;
+  const sellers = company.employees.filter((e) => e.role === 'sales_manager').length;
+  const needsSales = products.some((x) => x.segments.some((s) => segmentData(s).sales.requirement !== 'none'));
+  const devShare = company.employees.length === 0 ? 10000 : (devs * 10000) / company.employees.length;
+  let role: 'developer' | 'marketing_specialist' | 'sales_manager' = 'developer';
+  if (devShare > profile.rdShareBp + 2000 && devs > 0) role = needsSales && sellers <= marketers ? 'sales_manager' : 'marketing_specialist';
+  const pool = state.candidates.filter((c) => c.role === role);
+  if (pool.length === 0) return;
+  // Innovators prefer skill, financial managers price, others value for money.
+  const scored = pool.map((c) => ({ c, score: profile.id === 'innovator' ? c.skill : profile.id === 'financial_manager' ? -c.askingSalaryCents : (c.skill * 100000) / c.askingSalaryCents }));
+  scored.sort((a, b) => b.score - a.score || a.c.id.localeCompare(b.c.id));
+  const pick = scored[0]!.c;
+  const extra = Math.round(pick.askingSalaryCents * 1.3) + 8000;
+  const margin = 3 + (100 - profile.hiringAggressiveness) / 20;
+  if (runwayMonths(state, company, extra) >= profile.minRunwayMonths + margin && cashOf(state, company.id) > pick.askingSalaryCents * 3) {
+    submit(state, p, { type: 'HIRE_CANDIDATE', candidateId: pick.id }, log);
+  }
+}
+
+function manageMarketing(state: SeasonState, p: Participant, profile: AiProfileData, company: Company, log: AiDecisionLog[]): void {
+  const cash = cashOf(state, company.id);
+  const mrr = mrrOf(state, company);
+  for (const prod of productsOf(state, company)) {
+    // Budget: a share of revenue, plus a risk-scaled slice of spare cash above the runway floor.
+    const floor = monthlyBurnOf(state, company) * profile.minRunwayMonths;
+    const spare = Math.max(0, cash - floor);
+    const fromCash = Math.floor((spare * Math.max(50, profile.riskTolerance)) / 100 / 60);
+    const fromRevenue = Math.floor((mrr * profile.maxMarketingShareOfRevenueBp) / 10000 / 30);
+    let budget = Math.min(500_000, Math.max(fromRevenue, fromCash));
+    if (prod.status !== 'live' && prod.quality < 100) budget = 0; // no buzz before a product exists
+    budget = Math.floor(budget / 100) * 100;
+    if (Math.abs(budget - prod.marketingDailyCents) >= 500 || (budget === 0 && prod.marketingDailyCents > 0)) {
+      submit(state, p, { type: 'SET_MARKETING_BUDGET', productId: prod.id, dailyBudgetCents: budget }, log);
+    }
+  }
+}
+
+/** One AI review: called by the season runner once a day; each agent acts every 7 days. */
+export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDecisionLog[] {
+  state.participants.forEach((p, index) => {
+    if (p.kind !== 'ai' || p.aiProfileId === null) return;
+    if ((state.day + index) % 7 !== 0) return;
+    const profile = aiProfile(p.aiProfileId);
+    if (p.companyId === null) {
+      submit(state, p, { type: 'CREATE_COMPANY', name: p.aiCompanyName ?? `${p.name} Ltd`, contributionCents: 900_000 }, log);
+      return;
+    }
+    const company = companyById(state, p.companyId);
+    if (company === undefined || company.status !== 'active') return;
+    const products = productsOf(state, company);
+    if (products.length === 0) {
+      const segments = START_SEGMENTS[profile.id] ?? [leastCrowdedSegment(state)];
+      const seg = segmentData(segments[0]!);
+      submit(state, p, {
+        type: 'CREATE_PRODUCT',
+        name: `${company.name} ${seg.id === 'freelancers' ? 'Solo' : 'Team'}`,
+        segments,
+        priceCents: Math.round((seg.referencePriceCents * profile.pricingStanceBp) / 10000 / 100) * 100,
+      }, log);
+      return;
+    }
+    for (const prod of products) {
+      if (prod.status === 'in_development' && prod.quality >= catalog().product.launchThresholdQualityPoints) {
+        submit(state, p, { type: 'LAUNCH_PRODUCT', productId: prod.id }, log);
+      }
+      const price = targetPrice(state, profile, prod);
+      if (price !== prod.priceCents) submit(state, p, { type: 'SET_PRODUCT_PRICE', productId: prod.id, priceCents: price }, log);
+    }
+    manageMarketing(state, p, profile, company, log);
+    manageTeam(state, p, profile, company, log);
+  });
+  return log;
+}
