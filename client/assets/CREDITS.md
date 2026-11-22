@@ -28,6 +28,17 @@ text for each kit is CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 | Framed wall art | `scripts/world/procedural_textures.gd` | Abstract colour fields in the game palette |
 | Interaction highlight shader | `assets/materials/interact_highlight.gdshader` | Rim glow, original |
 
+## Audio
+
+| Asset | Author | Source | Licence | Files used |
+|---|---|---|---|---|
+| Interface Sounds 1.0 | Kenney | https://kenney.nl/assets/interface-sounds | CC0 1.0 | `assets/audio/ui/`: click_001, confirmation_001, error_001, open_001, close_001, toggle_001, tick_001, select_001, back_001 (.ogg) |
+| UI Audio 1.0 | Kenney | https://kenney.nl/assets/ui-audio | CC0 1.0 | `assets/audio/ui/`: click3, rollover1 (.ogg) |
+| Impact Sounds 1.0 | Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | `assets/audio/footsteps/`: footstep_wood_000..004 (office floor), footstep_concrete_000..004 (street) (.ogg) |
+
+The office room tone and the street ambience are not recordings: they are synthesized at start-up
+from seeded noise in `scripts/audio/ambience_synth.gd` (no third-party material).
+
 ## UI: fonts and icons
 
 | Asset | Author | Source | Licence | Files |

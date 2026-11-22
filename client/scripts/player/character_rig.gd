@@ -11,7 +11,13 @@ const RUN_SPEED: float = 6.0
 const CROSSFADE: float = 0.22
 const LOOPED: Array[String] = ["idle", "walk", "sprint", "sit"]
 
-## Which character variant to show: male-a..f, female-a..f.
+## Kenney variants shipped in assets/models/characters, with the founder-picker names.
+const VARIANTS: Dictionary = {
+	"female-a": "Ava", "female-b": "Bea", "female-c": "Cleo",
+	"male-c": "Cal", "male-d": "Dan", "male-e": "Eli", "male-f": "Finn",
+}
+
+## Which character variant to show (a key of VARIANTS).
 var variant: String = "male-d"
 var model: Node3D
 var animation_player: AnimationPlayer
@@ -25,6 +31,10 @@ func _init(character_variant: String = "male-d") -> void:
 
 
 func _ready() -> void:
+	_build()
+
+
+func _build() -> void:
 	var packed: PackedScene = load(MODEL_ROOT % variant) as PackedScene
 	assert(packed != null, "missing character %s" % variant)
 	model = packed.instantiate()
@@ -43,6 +53,32 @@ func _ready() -> void:
 	_tree.anim_player = _tree.get_path_to(animation_player)
 	_tree.active = true
 	_playback = _tree.get("parameters/playback")
+
+
+## Swaps the character model live (settings menu), keeping the seated or standing state and
+## the current speed. Returns false for an unknown variant or when nothing changed.
+func set_variant(new_variant: String) -> bool:
+	if not VARIANTS.has(new_variant) or new_variant == variant:
+		return false
+	var was_sitting: bool = is_sitting()
+	var blend: float = 0.0
+	if _tree != null:
+		blend = float(_tree.get("parameters/locomotion/blend_position"))
+		remove_child(_tree)
+		_tree.free()
+		_tree = null
+		_playback = null
+	if model != null:
+		remove_child(model)
+		model.free()
+		model = null
+	animation_player = null
+	variant = new_variant
+	_build()
+	set_speed(blend)
+	if was_sitting:
+		sit()
+	return true
 
 
 ## Feeds the horizontal ground speed (m/s) into the locomotion blend.
