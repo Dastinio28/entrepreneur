@@ -61,13 +61,38 @@ export interface SeasonRankings {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** Completed months of history needed before the financial management score is shown. */
+export const MIN_MONTHS_FOR_FINANCIAL_SCORE = 3;
+
+/**
+ * Financial management score, 0 to 1000, continuous so companies rarely tie (ECONOMY_RULES 23.5).
+ * It rewards four habits, each on a smooth scale: a cash cushion measured in months of costs
+ * (diminishing returns, 350 points), a healthy operating margin over the last months (250), revenue
+ * that covers the cost base (200) and reliability: payroll paid on time, no arrears, little debt
+ * against what the company holds (200). `null` until enough months exist.
+ */
+export function financialManagementScore(state: SeasonState, company: Company, k: CompanyKpis): number | null {
+  if (company.history.length < MIN_MONTHS_FOR_FINANCIAL_SCORE) return null;
+  const cost = Math.max(1, monthlyBurnOf(state, company));
+  const coverageMonths = clamp(k.cashCents / cost, 0, 36);
+  const liquidity = (350 * Math.log1p(coverageMonths)) / Math.log1p(36);
+  const margin = clamp(k.operatingMarginBp ?? -5000, -5000, 5000);
+  const profitability = (250 * (margin + 5000)) / 10000;
+  const efficiency = (200 * clamp(k.mrrCents / cost, 0, 2)) / 2;
+  const debt = company.loans.reduce((n, l) => n + l.outstandingCents, 0);
+  const debtLoad = clamp(debt / Math.max(1, k.cashCents + k.mrrCents * 6), 0, 1);
+  const reliability = (150 * k.payrollReliabilityBp) / 10000 + (company.payrollOverdueSinceDay === null ? 50 * (1 - debtLoad) : 0);
+  // One decimal: companies with near-identical books must not tie on rounding alone.
+  return Math.round((liquidity + profitability + efficiency + reliability) * 10) / 10;
+}
+
 /** Completed months needed before growth and margin are shown (below this they read "n/a"). */
 export const MIN_MONTHS_FOR_GROWTH = 4;
 export const MIN_MONTHS_FOR_MARGIN = 3;
 /** Sliding windows of completed months. */
 export const GROWTH_WINDOW_MONTHS = 6;
 export const MARGIN_WINDOW_MONTHS = 6;
-/** MRR floor of the growth window start (€500) and revenue floor of the margin window (€1,000). */
+/** MRR floor of the growth window start (â‚¬500) and revenue floor of the margin window (â‚¬1,000). */
 export const MIN_MRR_FOR_GROWTH_CENTS = 50_000;
 export const MIN_REVENUE_FOR_MARGIN_CENTS = 100_000;
 const MAX_ANNUAL_GROWTH_BP = 50_000;
@@ -174,8 +199,7 @@ export function computeRankings(state: SeasonState): SeasonRankings {
       a.participantId.localeCompare(b.participantId),
   );
   const overall = rows.map((r, i) => ({ ...r, rank: i + 1 }));
-  const financialScore = (k: CompanyKpis) => Math.round(k.payrollReliabilityBp / 10 + clamp(k.runwayMonths, 0, 24) * 20 + (k.netAssetsCents >= 0 ? 200 : 0));
-  const hasHistory = (k: CompanyKpis) => state.companies.find((c) => c.id === k.companyId)!.history.length > 0;
+  const financialScore = (k: CompanyKpis) => financialManagementScore(state, state.companies.find((c) => c.id === k.companyId)!, k);
   const hasLiveProduct = (k: CompanyKpis) => state.products.some((p) => p.companyId === k.companyId && p.status === 'live');
   const top = (metric: (k: CompanyKpis) => number | null, show: (v: number) => string, unit: string): SecondaryEntry[] =>
     kpis
@@ -192,7 +216,7 @@ export function computeRankings(state: SeasonState): SeasonRankings {
       highest_profitability: top((k) => k.operatingMarginBp, (v) => signed(v, ''), '%'),
       largest_market_share: top((k) => (k.mrrCents > 0 ? k.marketShareBp : null), (v) => `${(v / 100).toFixed(1)}%`, '%'),
       best_innovation: top((k) => (hasLiveProduct(k) ? k.innovation : null), (v) => `${v} pts`, 'pts'),
-      best_financial_management: top((k) => (hasHistory(k) ? financialScore(k) : null), (v) => `${v} pts`, 'pts'),
+      best_financial_management: top(financialScore, (v) => `${v.toFixed(1)} pts`, 'pts'),
     },
   };
 }

@@ -152,16 +152,31 @@ export interface FinancingOffer {
   readonly expiresDay: number;
 }
 
+/** Identity an unclaimed human seat takes when the registration window closes (seeded at season creation). */
+export interface StandInIdentity {
+  readonly name: string;
+  readonly aiProfileId: AiProfileId;
+  readonly aiCompanyName: string;
+}
+
 export interface Participant {
   readonly id: string;
-  readonly name: string;
-  readonly kind: 'human' | 'ai';
+  /** Founder name; replaced by the stand-in identity when an unclaimed seat turns into an AI stand-in. */
+  name: string;
+  /** `human` until the seat is converted: an unclaimed human seat becomes an AI stand-in (see seats.ts). */
+  kind: 'human' | 'ai';
   readonly personEntityId: string;
-  readonly aiProfileId: AiProfileId | null;
+  aiProfileId: AiProfileId | null;
   /** AI identity from data/competitors (company name to use), null for humans. */
-  readonly aiCompanyName: string | null;
+  aiCompanyName: string | null;
   companyId: string | null;
   connected: boolean;
+  /** Account that owns this seat when the player signed in with an account (set by the auth layer); season history matches on it. */
+  accountId?: string;
+  /** Human seats only: the AI identity the seat takes if nobody claims it before the window closes. */
+  standIn?: StandInIdentity;
+  /** True once an unclaimed human seat was converted into an AI stand-in. */
+  standInActive?: boolean;
 }
 
 export interface MarketSegmentState {
@@ -193,6 +208,8 @@ export interface SeasonState {
   readonly seasonId: string;
   readonly seed: string;
   readonly capacity: number;
+  /** Game days during which a human may still claim a seat; absent in older saves = 14 (seats.ts). */
+  readonly registrationDays?: number;
   /** Current simulation day (0-based). The engine advances one day per step. */
   day: number;
   readonly endDay: number;

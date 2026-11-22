@@ -633,7 +633,7 @@ Valuation is informational: it prices investor offers, feeds rankings and appear
 
 ## 22. Dynamic events
 
-Data: `data/events/events.json` (12 templates), `events` section of `shared/rules/economy.json`.
+Data: `data/events/events.json` (16 templates), `events` section of `shared/rules/economy.json`.
 
 ### 22.1 Catalog summary
 
@@ -651,10 +651,14 @@ Data: `data/events/events.json` (12 templates), `events` section of `shared/rule
 | `interest_rate_hike` | interest_rates | global | loan rate +2.00 points, investor appetite −10% | 90–180 | 180 |
 | `interest_rate_cut` | interest_rates | global | loan rate −1.50 points, investor appetite +8% | 90–180 | 180 |
 | `tech_talent_shortage` | costs | global | salary market +12% | 90–180 | 240 |
+| `key_client_exodus` | consumer | random segment | 18% of the segment's customers leave at once, churn +25% | 30–60 | 150 |
+| `payment_processor_hold` | economy | global | card payouts held 20 days | 15–30 | 200 |
+| `datacenter_outage` | costs | global | emergency bill of 14% of MRR, churn +15% | 20–35 | 180 |
+| `late_paying_clients` | economy | random segment | invoices collected 40 days late, bad debt +50% | 45–90 | 210 |
 
 ### 22.2 Effect targets
 
-`deltaBp` is a relative change in bp, except `loan_rate` (absolute change of the annual rate in bp).
+`deltaBp` is a relative change in bp, except `loan_rate` (absolute change of the annual rate in bp), `collection_delay` and `payout_hold` (absolute days times 100).
 
 | Target | Scope | Applied to |
 |---|---|---|
@@ -670,6 +674,10 @@ Data: `data/events/events.json` (12 templates), `events` section of `shared/rule
 | `obsolescence` | global | obsolescence rate (12.3) |
 | `loan_rate` | global | loan rate (18.4) |
 | `investor_appetite` | global | investor pre-money (18.2) |
+| `customer_loss` | segment | one-time share of the segment's customers lost when the event starts (22.4) |
+| `incident_cost` | global | one-time emergency bill, share of each company's MRR (22.4) |
+| `collection_delay` | segment | days (`deltaBp` / 100) added to the due day of invoices created while active (22.4) |
+| `payout_hold` | global | days (`deltaBp` / 100) before card payouts reach the bank (22.4) |
 
 Effects of all active events on one target add up and are clamped to `[modifierMinBp, modifierMaxBp]` (−80% to +200%); a `global` event with a segment-capable target applies to all segments; a `random_segment` or fixed-segment event may only carry segment-capable targets (a test enforces this).
 
@@ -681,6 +689,27 @@ Effects of all active events on one target add up and are clamped to `[modifierM
 - One candidate is picked by `weight`; duration is uniform in `durationDays`.
 - Coherence examples: a recovery can only follow a downturn (demand modifier at most −500 bp); a downturn needs at most one other active event and no existing demand slump; a hike needs the current loan-rate delta at or below zero and a cut needs it at or above zero, so rate events partly offset instead of piling up; new market opportunities need a segment under 30% penetration; technology and regulation events never occur in the first months.
 - Events never delete value: they scale rates and prices through the formulas above and are logged in `events_log` with their effects, so results stay explainable.
+
+### 22.4 Cash shocks (round 3)
+
+Four templates exist to make a cash crunch a normal part of a season rather than a rare accident (28.1 wants one in 60 to
+100% of seasons). They are season-level like every event, so every company sees the same shock and the outcome depends on
+how thin its cash is:
+
+- **Key clients leave** (`customer_loss`): when the event starts, `floor(customers x deltaBp / 10000)` customers of the
+  event's segment leave each live product at once (they return to the prospect pool), on top of the churn effect.
+- **Datacenter outage** (`incident_cost`): when the event starts every active company with a live product is billed
+  `floor(MRR x deltaBp / 10000)` for emergency capacity and credits: `HOSTING_ACCRUAL` (Dr 5000 / Cr 2000) and, if cash
+  allows, an immediate `AP_PAYMENT`; otherwise the bill waits in accounts payable.
+- **Payment processor review** (`payout_hold`): at a monthly close inside the event, the card share of the month is booked
+  as revenue but lands in receivables (net of the card fee) with a due day `day + deltaBp / 100`; it is collected at the
+  first close on or after that day. Payroll is due at the same close, so a company with less than one payroll in the bank
+  misses it for one month.
+- **Clients pay late** (`collection_delay`): invoices created at a close inside the event are due `deltaBp / 100` days
+  later than the segment's invoice term; card payments are unaffected.
+
+Collections happen at the monthly close, so a 45 day delay really costs two months. The 60 day bankruptcy clock (21)
+starts at the first missed payroll; a company that clears its arrears at the next close never gets near it.
 
 ## 23. Rankings
 
@@ -711,7 +740,7 @@ Companies are ordered by (solvent before bankrupt, overall score descending, fou
 
 ### 23.5 Secondary rankings
 
-Five rankings by raw metric (higher is better), same tie-breakers, solvent before bankrupt: highest growth (annualised MRR growth), highest profitability (operating margin), largest market share, best innovation (`innovationIndex` = best live product quality (0–1000) + 100 per segment in which the company launched first, capped at +200), best financial management (stability score). Secondary rankings use the same 3-month averaging.
+Five rankings by raw metric (higher is better), same tie-breakers, solvent before bankrupt: highest growth (annualised MRR growth), highest profitability (operating margin), largest market share, best innovation (`innovationIndex` = best live product quality (0–1000) + 100 per segment in which the company launched first, capped at +200), best financial management (the continuous score below). Secondary rankings use the same 3-month averaging.
 
 **Implementation (v1, round 2).** The v1 engine computes the secondary entries from the latest values, with these
 sliding windows of completed months, and returns "n/a" (`value: null`) instead of a degenerate number:
@@ -722,7 +751,20 @@ sliding windows of completed months, and returns "n/a" (`value: null`) instead o
 | highest profitability | operating margin over the last 6 completed months, clamped -200% to +100% | 3 completed months and EUR 1,000 of revenue in the window | `+12.5%` |
 | largest market share | live share of recurring revenue | the company has no MRR | `19.0%` |
 | best innovation | best live product quality + 100 per segment launched first (max +200) | no live product | `412 pts` |
-| best financial management | payroll reliability, runway (max 24 months) and net assets | no completed month | `640 pts` |
+| best financial management | continuous score 0 to 1000, below | 3 completed months | `612.4 pts` |
+
+**Financial management score (round 3).** The v1 formula (payroll reliability + runway capped at 24 months + a net assets
+flag) gave every company the same 1,680 points early in a season, so the ranking was a tie. It is now a sum of four
+smooth terms with one decimal, `n/a` until three months have closed:
+
+| Term | Points | Formula |
+|---|---|---|
+| Cash cushion | 0 to 350 | `350 * ln(1 + m) / ln(37)` with `m` = cash in months of monthly costs, capped at 36 |
+| Operating margin | 0 to 250 | `250 * (clamp(margin, -50%, +50%) + 50%)`, margin over the last 6 completed months |
+| Cost coverage | 0 to 200 | `200 * clamp(MRR / monthly costs, 0, 2) / 2` |
+| Reliability | 0 to 200 | `150 *` share of recent months with payroll paid on time `+ 50 *` (no arrears now) `* (1 - debt load)`, debt load = loans outstanding / (cash + 6 x MRR) |
+
+Over seeds the scores of the eight companies are distinct and spread over several hundred points (a test checks it).
 
 `n/a` entries sort after every real value. The same `growthBp` and `operatingMarginBp` (nullable) feed the overall score:
 a missing margin counts as -100% and a missing growth as 0%, so early in a season they neither reward nor punish. The
@@ -815,7 +857,7 @@ Average final rank of the competent player among 8: 5.8 before, 7.4 after (the A
 the top player ranks 6.3 on average. The AI growth hackers and aggressive competitors (about 50,000 to 59,000 MRR) set the
 pace; the other three profiles sit at 26,000 to 30,000, so the profiles are really different.
 
-**Not met, on purpose or for lack of time (open):**
+**Not met in round 2 (closed by 28.4):**
 - *Cash crunch in 60 to 100% of AI seasons* (28.2): the AI never misses a payroll, because every profile keeps a runway
   floor of 3 or more months before hiring or spending. It would need a riskier AI or random cash shocks; it changes AI
   design (AI_DESIGN.md), so it was not done in this round. Seasons with the scripted players show crunches only for the
@@ -824,6 +866,56 @@ pace; the other three profiles sit at 26,000 to 30,000, so the profiles are real
   policies stay inside two segments and never sell to medium businesses; a human with sales staff and three products
   has room the script does not use, but this was not verified.
 - Bounds on 200 seeds and the Gini of market share were not computed; the bands above use 100 seeds per policy.
+
+### 28.4 Calibration of the round 3 engine (2026-11-22, economy track)
+
+Reference run: **200 seeds per policy**, `npm run sim -- --seeds 1-200 --policy none|idle|competent|top`, eight competitors
+per season (the scripted player is one seat, seven AI; `none` is eight AI). Changes since 28.3:
+
+- **Cash shock events** (22.4) and a **riskier, better protected AI** (AI_DESIGN 6 and 8): growth hacker `minRunwayMonths`
+  3 to 1, aggressive competitor 4 to 1.5 (the schema now accepts decimals); every AI keeps a gross payroll cushion of
+  `minRunwayMonths / 4` months of payroll before hiring, and stops all marketing and outsourcing the day payroll is
+  overdue.
+- **Medium businesses** (`data/industries/saas.json`): `monthlyProspectBp` 400 to 500 and `baseConversionBp` 800 to 900.
+  The AI never contests this segment (no sales team), so only players who build one are affected.
+- **Scripted players** (`tools/bot-policies.ts`): competent and top now share one routine with different parameters
+  (`POLICY_PARAMS`). *Competent*: one freelancer product, marketing at 12% of revenue plus a slice of spare cash, one or
+  two developers, no outside money. *Top*: investors (growth fund, seed fund, business angel in that order) when the
+  runway falls under 9 months, a second product for medium businesses once MRR reaches EUR 2,500 with a sales team of two to
+  six managers hired against a short runway (a manager pays for himself within months), at most seven developers,
+  marketing capped at one half-saturation spend per product, no outsourcing (it cost more than it returned: median MRR
+  96,000 with it against 125,000 without, over 20 seeds), and a six month runway rule for every other hire.
+
+| Result (200 seeds) | Value | Band |
+|---|---|---|
+| Competitor count per season | 8 (stand-in seats, 31) | 8 |
+| **Competent** MRR at months 6 / 12 / 18 / 24 (median) | 3,677 / 14,174 / 25,916 / **34,713** | month 24 in 20,000 to 60,000 |
+| Competent month 24 5th / 95th percentile | 29,114 / 39,293 | 5th above 5,000 |
+| **Competent average final rank** (of 8) | **4.05** (rank 3 to 5 in 91% of seasons) | 3 to 5 |
+| **Top** MRR at months 6 / 12 / 18 / 24 (median) | 10,540 / 40,063 / 71,183 / **118,596** | |
+| **Top** month 24 5th / 95th percentile | 85,230 / **159,655** | 95th at least 150,000 |
+| Top average rank / bankrupt | 1.8 / 2 of 200 | |
+| Idle player | bankrupt 100%, MRR under 25% of peak in 100% | 90% |
+| AI profile medians at month 24 (8 AI, n 200 to 400) | aggressive 49,584, growth hacker 57,299, strategic 28,833, financial manager 25,394, innovator 24,850 | |
+| best / weakest AI profile | factor **2.3** | within 3 |
+| **AI seasons with at least one cash crunch** | **73%** (none), 71% (competent), 76% (top) | 60 to 100% |
+| AI companies with a missed payroll | growth hacker 47 to 72%, aggressive 69 to 73%, others 0 to 5% | |
+| **AI companies bankrupt** | **0 of 1,600** | at most 10% |
+| **Gini of market share** (end of season, 8 companies) | median 0.21 (5th 0.19, 95th 0.23) with 8 AI; 0.19 with the competent player; 0.32 with the top player | |
+
+Reading the table: the AI profiles are really different (growth hackers and aggressive competitors end near 50,000 to
+57,000, the three careful profiles at 25,000 to 29,000, a factor 2.3), a careful newcomer finishes in the middle of
+the table, and an excellent player who funds growth and sells to medium businesses reaches 119,000 MRR at the median
+and 160,000 at the 95th percentile. The risky AI profiles are the ones that get squeezed by the shock events; the
+financial manager keeps a cushion and does not miss payroll. The top player ranks high despite a founder stake of about
+30% after two rounds, so the ranking still rewards scale.
+
+The 95th percentile band of the top policy is met only with the medium business recalibration; with the old medium
+values the same policy reached about 140,000 (40 seeds). That is a calibration of the model toward the design target
+(28.2 step 5), not a change of the target.
+
+**Still open.** The Gini coefficient is measured on the final market share of the eight companies of each seed; the tool
+prints its median and 5th and 95th percentile. Funding rounds taken per seed are not reported.
 
 ## 29. Parameter index
 
@@ -893,6 +985,33 @@ Data files:
 28. First and last names unique; salary ranges ordered (min below max).
 29. All strings in data files are English (ASCII) text.
 
+## 31. Seats, registration and AI stand-ins (round 3)
+
+A season always has **exactly 8 companies** (`capacity`). Human seats are reserved at creation (`ENTREPRENEUR_SEATS`, default
+3) and unclaimed ones used to stay empty, which left a one-player season with 6 companies.
+
+- **Registration window.** `rules.seats.registrationDays` (default 14 game days). During it a human may claim any
+  unclaimed seat.
+- **Stand-ins.** Every human seat carries, from season creation, the AI identity it takes if nobody claims it (founder,
+  company name and profile drawn from the season seed, `Participant.standIn`). Stand-ins **wait idle** until the window
+  closes, then `fillOpenSeats` (called once per day by `SeasonRuntime.advanceDays`, before the AI agents) turns every seat
+  without an account into an AI participant (`kind: 'ai'`, `standInActive: true`) that founds a company at its next
+  review. A seat with an account never converts, even if its owner has not founded a company yet.
+- **Why idle.** A stand-in that has not founded a company cannot be displaced and a stand-in that has acted can never be
+  removed (an AI is never removed mid-season). Waiting makes the rule trivial: the window is the only time seats change
+  hands, and a human who logs in after it finds no free seat (`SEASON_FULL`). The first 14 days cost the stand-ins
+  nothing a human would not also have lost: nobody founds a company on day 0.
+- **View.** `view.seats = { total, humans, ai, open, registrationEndsDay }`: humans are claimed seats, open are unclaimed
+  seats still turning into AI at `registrationEndsDay`, ai includes converted stand-ins. `humans + ai + open = total`.
+- **Public rules** (`view.rules`, from the constants the handlers enforce, so no client has to hard-code a limit):
+  `company { incorporationFeeCents, minCapitalCents }` (the contribution must cover the fee plus EUR 1),
+  `loans { minPrincipalCents, maxPrincipalCents, maxMrrMultiple, termMonths: [24], annualRateBp: 800, rateTable }`,
+  `outsourcing { maxMonthlyCents, tiers: [{ upToPoints, upToMonthlyBudgetCents, centsPerPoint }] }` (`upToPoints` is the
+  points a month the cheaper tier buys, `null` for the last tier) and `seats { registrationDays }`, next to the earlier
+  `maxOutsourcedMonthlyCents` which stays.
+- **Accounts.** `Participant.accountId?` is set by the auth layer; the season archive stores it per human row and the view
+  matches a player's season history on it when present, on the name they played under otherwise.
+
 ## Implementation status (2026-11-22)
 
 Implemented in `server/src/simulation/season/` (modules behind the `engine.ts` facade: `season-setup`, `commands*`,
@@ -926,3 +1045,11 @@ calibration harness and its table (28.3). Modules: `hiring`, `commands-hiring`, 
 `ranking`. The golden fingerprints in `tests/seasons/golden-determinism.test.ts` were re-recorded on purpose for these
 changes. The view fields and the protocol additions are documented in MULTIPLAYER.md.
 
+## Implementation status (2026-11-22, build round 3, economy track)
+
+Added: AI stand-ins and the registration window (31), `view.seats` and the `company`, `loans`, `outsourcing` and `seats`
+rules, four cash shock events (22.4), the continuous financial management score (23.5), a riskier AI with a payroll
+cushion and a distress reflex (AI_DESIGN 6 and 8), the medium business recalibration and the 200 seed calibration with
+Gini of market share (28.4). Modules: `seats`; changes in `events`, `monthly-close`, `ranking`, `public-rules`. The golden
+fingerprints were re-recorded on purpose. Three server files that held stray cp1252 euro bytes (shown as a replacement
+character in notification texts) were re-encoded as UTF-8.

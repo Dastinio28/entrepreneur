@@ -41,20 +41,32 @@ export function monthlyClose(state: SeasonState, company: Company): void {
       const pay = segmentData(s).payment;
       const card = Math.round((gross * pay.cardShareBp) / 10000);
       const invoice = gross - card;
+      // Cash shocks: while a collection delay (invoices) or a payout hold (cards) is active, money reaches the bank later.
+      const delayDays = Math.max(0, Math.round(modifierBp(state, 'collection_delay', s) / 100));
+      const holdDays = Math.max(0, Math.round(modifierBp(state, 'payout_hold', s) / 100));
       if (card > 0) {
         const fee = Math.round((card * CARD_FEE_BP) / 10000);
-        entry(state, 'SUBSCRIPTION_CARD_PAYMENT', `${p.name} card subscriptions (${s})`, [
-          line(id, ACCOUNTS.CASH.code, card - fee, 0),
-          line(id, ACCOUNTS.PAYMENT_PROCESSING_FEES.code, fee, 0),
-          line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, card),
-        ]);
+        if (holdDays === 0) {
+          entry(state, 'SUBSCRIPTION_CARD_PAYMENT', `${p.name} card subscriptions (${s})`, [
+            line(id, ACCOUNTS.CASH.code, card - fee, 0),
+            line(id, ACCOUNTS.PAYMENT_PROCESSING_FEES.code, fee, 0),
+            line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, card),
+          ]);
+        } else {
+          entry(state, 'SUBSCRIPTION_INVOICE', `${p.name} card payouts on hold (${s})`, [
+            line(id, ACCOUNTS.ACCOUNTS_RECEIVABLE.code, card - fee, 0),
+            line(id, ACCOUNTS.PAYMENT_PROCESSING_FEES.code, fee, 0),
+            line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, card),
+          ]);
+          company.pendingInvoices.push({ amountCents: card - fee, badDebtBp: 0, dueDay: state.day + holdDays });
+        }
       }
       if (invoice > 0) {
         entry(state, 'SUBSCRIPTION_INVOICE', `${p.name} invoices (${s})`, [
           line(id, ACCOUNTS.ACCOUNTS_RECEIVABLE.code, invoice, 0),
           line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, invoice),
         ]);
-        company.pendingInvoices.push({ amountCents: invoice, badDebtBp: pay.badDebtBp, dueDay: state.day + pay.invoiceTermDays });
+        company.pendingInvoices.push({ amountCents: invoice, badDebtBp: pay.badDebtBp, dueDay: state.day + pay.invoiceTermDays + delayDays });
       }
     }
   }
@@ -100,7 +112,7 @@ export function monthlyClose(state: SeasonState, company: Company): void {
         kind: 'payroll_missed',
         severity: 'critical',
         title: 'Payroll missed',
-        body: `${company.name} could not pay this month's salaries (€${Math.round(owed / 100).toLocaleString('en-GB')} owed). Motivation dropped; bankruptcy follows if payroll stays overdue.`,
+        body: `${company.name} could not pay this month's salaries (â‚¬${Math.round(owed / 100).toLocaleString('en-GB')} owed). Motivation dropped; bankruptcy follows if payroll stays overdue.`,
       });
     }
   }
@@ -115,7 +127,7 @@ export function monthlyClose(state: SeasonState, company: Company): void {
       loanMissed = true;
       company.payrollOverdueSinceDay ??= state.day; // a missed instalment starts the same 60-day clock
       state.news.push({ day: state.day, text: `${company.name} missed a loan instalment.` });
-      notifyCompany(state, company, { kind: 'loan_missed', severity: 'critical', title: 'Loan instalment missed', body: `${company.name} could not pay a loan instalment of €${Math.round((interest + principal) / 100).toLocaleString('en-GB')}.` });
+      notifyCompany(state, company, { kind: 'loan_missed', severity: 'critical', title: 'Loan instalment missed', body: `${company.name} could not pay a loan instalment of â‚¬${Math.round((interest + principal) / 100).toLocaleString('en-GB')}.` });
       continue;
     }
     if (interest > 0)

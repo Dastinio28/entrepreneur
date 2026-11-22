@@ -107,10 +107,10 @@ Parameters (integers, from the brief; files in `data/ai_profiles/<id>.json`):
 
 Behaviours:
 
-- **Growth Hacker.** Maximizes customer growth: prices below reference, heavy marketing near the cap, hires sales and marketing early, accepts equity financing readily, thin cash buffer within guardrails. Weak on profitability early; strong on market share.
+- **Growth Hacker.** Maximizes customer growth: prices below reference, heavy marketing near the cap, hires sales and marketing early, accepts equity financing readily, thin cash buffer within guardrails (`minRunwayMonths` 1 since round 3: it burns almost to the floor and sometimes misses a payroll). Weak on profitability early; strong on market share.
 - **Financial Manager.** Protects cash: high minimum runway, prices at or above reference, low marketing share, slow careful hiring, avoids debt unless clearly covered. Slow growth, robust survival, good financial-management ranking.
 - **Innovator.** Invests in product quality: high `rdShareBp`, developers first, launches with higher quality, prices at or above reference for the quality delivered. Targets first-mover positions in underserved segments. Slower to revenue.
-- **Aggressive Competitor.** Watches rivals: low `reactionDelayHours`, matches or undercuts competitor prices in contested segments, raises marketing in segments where a rival gains share, bids higher for contested candidates. Tolerates thin margins; vulnerable to its own price wars when cash is short, which the runway guardrail bounds.
+- **Aggressive Competitor.** Watches rivals: low `reactionDelayHours`, matches or undercuts competitor prices in contested segments, raises marketing in segments where a rival gains share, bids higher for contested candidates. Tolerates thin margins (`minRunwayMonths` 1.5 since round 3); vulnerable to its own price wars and to cash shocks, which the distress reflex (section 8) bounds.
 - **Strategic Entrepreneur.** Balanced weights and high `adaptivity`; adjusts its strategy by detecting market regimes (section 7).
 
 ## 7. Strategic Entrepreneur adaptation
@@ -135,6 +135,16 @@ Distress states are derived from the AI's own view: runway below `minRunwayMonth
 3. **Revenue response.** Adjust price toward better conversion if margins allow.
 4. **Financing response.** Request financing or accept an open offer, scaled by `financingAppetite`; a loan is considered only if the repayment is covered.
 5. **Survival mode.** Keep minimal operations; no new commitments.
+
+**Implemented (round 3).** Two rules make crunches and recoveries happen without frequent bankruptcies. (1) *Payroll
+cushion*: before a hire an AI needs cash above `monthlyPayroll x minRunwayMonths / 4 + 3 x the new salary`, a gross
+cushion that does not depend on revenue (net runway is 99 months for a break-even company that holds one week of cash). The
+financial manager keeps 2.25 months of payroll and essentially never misses one; the growth hacker keeps a quarter of a
+month. (2) *Distress reflex*: every day, an AI whose payroll or loan instalment is overdue sets every marketing budget and
+the outsourcing budget to zero and takes no other decision until the arrears are paid, so the cash on hand goes to the
+arrears (ECONOMY_RULES 21). Over 200 seeds a missed payroll happens in about three quarters of the AI-only seasons
+(mostly growth hackers and aggressive competitors, hit by the shock events of ECONOMY_RULES 22.4) and no AI went
+bankrupt (target at most 10%).
 
 A bankrupt AI follows the same bankruptcy policy as humans (GDD question Q1). Distress behaviour never uses cash it does not have: the no-overdraft rule and validation apply.
 
@@ -181,3 +191,11 @@ Each review writes a decision log entry: `{participantId, tick, reviewKind (dail
 ## Balancing note (decided by default, night of 22/11)
 
 The Strategic Entrepreneur used to open on the least crowded segment alone, which put it on small businesses at €49 with no team and about 20 customers after two years. It now opens on freelancers plus the most attractive other segment that does not require a sales team, priced at the market. Over seeds demo, a and b it ends with about 830 customers instead of about 20, mid-table rather than last. Innovators also buy outsourced development (€3,000 a month) while their runway allows it.
+
+## Balancing note (round 3, economy track)
+
+Cash crunches, scripted players and rank: see ECONOMY_RULES 28.4. The AI side changed in three ways: the two risky profiles
+accept 1 to 1.5 months of runway (the schema accepts decimals), every profile keeps a gross payroll cushion before
+hiring, and all of them stop discretionary spending as soon as payroll is overdue. A stand-in AI for an unclaimed seat
+uses a profile and company identity drawn from the season seed and starts playing when the registration window closes
+(ECONOMY_RULES 31).

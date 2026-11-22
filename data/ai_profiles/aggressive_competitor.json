@@ -4,7 +4,7 @@
   "displayName": "Aggressive Competitor",
   "description": "Plays for market share and watches rivals closely. Undercuts prices, reacts within hours to competitor moves and tolerates a thin cash buffer.",
   "weights": { "growth": 2500, "profitability": 1000, "quality": 1000, "marketShare": 4500, "cashSafety": 1000 },
-  "minRunwayMonths": 4,
+  "minRunwayMonths": 1.5,
   "maxMarketingShareOfRevenueBp": 5000,
   "pricingStanceBp": 8500,
   "rdShareBp": 1500,

@@ -77,6 +77,27 @@ function runwayMonths(state: SeasonState, company: Company, extraMonthly = 0): n
   return cashOf(state, company.id) / net;
 }
 
+/** Months of total payroll an AI keeps in the bank before it hires or spends cash on growth (a gross cushion, not net runway). */
+function cashCushionMonths(profile: AiProfileData): number {
+  return profile.minRunwayMonths / 4;
+}
+
+/** Monthly payroll with employer costs and tools, the cash a company must hold at the next close. */
+function payrollNeed(company: Company): number {
+  return company.employees.reduce((n, e) => n + Math.round(e.salaryCents * 1.3) + 8000, 0);
+}
+
+/**
+ * Distress response (AI_DESIGN 8): while payroll or a loan instalment is overdue the AI stops every
+ * discretionary outflow at once, so that cash goes to the arrears and the company can recover.
+ */
+function manageDistress(state: SeasonState, p: Participant, company: Company, log: AiDecisionLog[]): void {
+  for (const prod of productsOf(state, company)) {
+    if (prod.marketingDailyCents > 0) submit(state, p, { type: 'SET_MARKETING_BUDGET', productId: prod.id, dailyBudgetCents: 0 }, log);
+  }
+  if ((company.outsourcedMonthlyCents ?? 0) > 0) submit(state, p, { type: 'SET_OUTSOURCED_DEV_BUDGET', monthlyBudgetCents: 0 }, log);
+}
+
 function manageTeam(state: SeasonState, p: Participant, profile: AiProfileData, company: Company, log: AiDecisionLog[]): void {
   const products = productsOf(state, company);
   // Financial difficulty: below the minimum runway, cut costs (marketing first, then staff).
@@ -108,7 +129,8 @@ function manageTeam(state: SeasonState, p: Participant, profile: AiProfileData, 
   const salary = Math.round((pick.askingSalaryCents * (10000 + (profile.hiringAggressiveness - 50) * 20)) / 10000 / 1000) * 1000;
   const extra = Math.round(salary * 1.3) + 8000;
   const margin = 3 + (100 - profile.hiringAggressiveness) / 20;
-  if (runwayMonths(state, company, extra) >= profile.minRunwayMonths + margin && cashOf(state, company.id) > salary * 3) {
+  const cushion = payrollNeed(company) * cashCushionMonths(profile) + salary * 3;
+  if (runwayMonths(state, company, extra) >= profile.minRunwayMonths + margin && cashOf(state, company.id) > cushion) {
     submit(state, p, { type: 'MAKE_HIRE_OFFER', candidateId: pick.id, salaryCents: salary }, log);
   }
 }
@@ -161,6 +183,9 @@ function manageOutsourcing(state: SeasonState, p: Participant, profile: AiProfil
 export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDecisionLog[] {
   state.participants.forEach((p, index) => {
     if (p.kind !== 'ai' || p.aiProfileId === null) return;
+    // Daily reflex: overdue payroll stops all discretionary spending the same day.
+    const own = p.companyId === null ? undefined : companyById(state, p.companyId);
+    if (own !== undefined && own.status === 'active' && own.payrollOverdueSinceDay !== null) manageDistress(state, p, own, log);
     if ((state.day + index) % 7 !== 0) return;
     const profile = aiProfile(p.aiProfileId);
     if (p.companyId === null) {
@@ -169,6 +194,7 @@ export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDe
     }
     const company = companyById(state, p.companyId);
     if (company === undefined || company.status !== 'active') return;
+    if (company.payrollOverdueSinceDay !== null) return; // in distress: no hiring, marketing or outsourcing until arrears are paid
     const products = productsOf(state, company);
     if (products.length === 0) {
       // The strategic entrepreneur secures the self-serve freelancer base and adds the most attractive

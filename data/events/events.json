@@ -183,6 +183,66 @@
       "durationDays": { "min": 90, "max": 180 },
       "cooldownDays": 240,
       "weight": 5
+    },
+    {
+      "id": "key_client_exodus",
+      "name": "Key clients leave",
+      "description": "A wave of cancellations hits one customer segment after a rival's aggressive win-back campaign. A share of the customers leave at once and the rest are twitchy for a few weeks.",
+      "category": "consumer",
+      "scope": "random_segment",
+      "preconditions": [
+        { "metric": "elapsedDays", "operator": "gte", "value": 90 },
+        { "metric": "segmentPenetrationBp", "operator": "gte", "value": 100 }
+      ],
+      "effects": [
+        { "target": "customer_loss", "deltaBp": 1800 },
+        { "target": "churn", "deltaBp": 2500 }
+      ],
+      "durationDays": { "min": 30, "max": 60 },
+      "cooldownDays": 150,
+      "weight": 8
+    },
+    {
+      "id": "payment_processor_hold",
+      "name": "Payment processor review",
+      "description": "The main card processor puts payouts under review. Card subscription money reaches the bank weeks late until the review ends.",
+      "category": "economy",
+      "scope": "global",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 100 }],
+      "effects": [{ "target": "payout_hold", "deltaBp": 2000 }],
+      "durationDays": { "min": 15, "max": 30 },
+      "cooldownDays": 200,
+      "weight": 6
+    },
+    {
+      "id": "datacenter_outage",
+      "name": "Datacenter outage",
+      "description": "A major cloud region goes down for a day. Every company with live customers pays for emergency capacity and credits, and unhappy customers cancel faster for a few weeks.",
+      "category": "costs",
+      "scope": "global",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 75 }],
+      "effects": [
+        { "target": "incident_cost", "deltaBp": 1400 },
+        { "target": "churn", "deltaBp": 1500 }
+      ],
+      "durationDays": { "min": 20, "max": 35 },
+      "cooldownDays": 180,
+      "weight": 6
+    },
+    {
+      "id": "late_paying_clients",
+      "name": "Clients pay late",
+      "description": "Budget freezes make business customers in one segment pay their invoices more than a month late and some never pay at all.",
+      "category": "economy",
+      "scope": "random_segment",
+      "preconditions": [{ "metric": "elapsedDays", "operator": "gte", "value": 120 }],
+      "effects": [
+        { "target": "collection_delay", "deltaBp": 4000 },
+        { "target": "bad_debt", "deltaBp": 5000 }
+      ],
+      "durationDays": { "min": 45, "max": 90 },
+      "cooldownDays": 210,
+      "weight": 6
     }
   ]
 }
