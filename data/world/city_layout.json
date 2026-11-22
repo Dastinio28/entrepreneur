@@ -1,0 +1,424 @@
+{
+  "schemaVersion": 1,
+  "_note": "Contract for round 4 (.planning/round4-brief.md). Metres, x east, z south, y up, yaw degrees (0 = door faces +z). Two identical copies: data/world/city_layout.json (server) and client/data/city_layout.json (client); a test checks they match.",
+  "bounds": {
+    "minX": -300,
+    "maxX": 300,
+    "minZ": -240,
+    "maxZ": 160
+  },
+  "districts": [
+    {
+      "id": "tech_campus",
+      "name": "Tech Campus",
+      "rect": {
+        "minX": -280,
+        "maxX": -120,
+        "minZ": -220,
+        "maxZ": -60
+      },
+      "color": "#5B8DEF",
+      "description": "University and startup campus. Recruit developers and salespeople at the Career Center."
+    },
+    {
+      "id": "downtown",
+      "name": "Downtown",
+      "rect": {
+        "minX": -80,
+        "maxX": 80,
+        "minZ": -220,
+        "maxZ": -60
+      },
+      "color": "#E8A33D",
+      "description": "Caf\u00e9s, the central plaza and the marketing agency. Meet other founders."
+    },
+    {
+      "id": "business",
+      "name": "Business District",
+      "rect": {
+        "minX": 120,
+        "maxX": 280,
+        "minZ": -220,
+        "maxZ": -60
+      },
+      "color": "#8E7CC3",
+      "description": "Bank, investors, co-working and client meetings."
+    },
+    {
+      "id": "park",
+      "name": "Park & Sports",
+      "rect": {
+        "minX": -280,
+        "maxX": -120,
+        "minZ": -20,
+        "maxZ": 140
+      },
+      "color": "#3CCB7F",
+      "description": "The gym restores physical health; the park restores mental health."
+    },
+    {
+      "id": "residential",
+      "name": "Residential",
+      "rect": {
+        "minX": -80,
+        "maxX": 80,
+        "minZ": -20,
+        "maxZ": 140
+      },
+      "color": "#D9776B",
+      "description": "Every founder lives and works from a home office with a bed."
+    },
+    {
+      "id": "industrial",
+      "name": "Industrial & Data Center",
+      "rect": {
+        "minX": 120,
+        "maxX": 280,
+        "minZ": -20,
+        "maxZ": 140
+      },
+      "color": "#7A8796",
+      "description": "Data center and the outsourced development studio."
+    }
+  ],
+  "homes": [
+    {
+      "slot": 0,
+      "x": -60,
+      "z": 20,
+      "yawDeg": 0,
+      "desk": {
+        "x": -61.8,
+        "z": 17.3
+      },
+      "bed": {
+        "x": -57.4,
+        "z": 18.4
+      },
+      "door": {
+        "x": -60,
+        "z": 23.2
+      }
+    },
+    {
+      "slot": 1,
+      "x": -20,
+      "z": 20,
+      "yawDeg": 0,
+      "desk": {
+        "x": -21.8,
+        "z": 17.3
+      },
+      "bed": {
+        "x": -17.4,
+        "z": 18.4
+      },
+      "door": {
+        "x": -20,
+        "z": 23.2
+      }
+    },
+    {
+      "slot": 2,
+      "x": 20,
+      "z": 20,
+      "yawDeg": 0,
+      "desk": {
+        "x": 18.2,
+        "z": 17.3
+      },
+      "bed": {
+        "x": 22.6,
+        "z": 18.4
+      },
+      "door": {
+        "x": 20,
+        "z": 23.2
+      }
+    },
+    {
+      "slot": 3,
+      "x": 60,
+      "z": 20,
+      "yawDeg": 0,
+      "desk": {
+        "x": 58.2,
+        "z": 17.3
+      },
+      "bed": {
+        "x": 62.6,
+        "z": 18.4
+      },
+      "door": {
+        "x": 60,
+        "z": 23.2
+      }
+    },
+    {
+      "slot": 4,
+      "x": -60,
+      "z": 90,
+      "yawDeg": 0,
+      "desk": {
+        "x": -61.8,
+        "z": 87.3
+      },
+      "bed": {
+        "x": -57.4,
+        "z": 88.4
+      },
+      "door": {
+        "x": -60,
+        "z": 93.2
+      }
+    },
+    {
+      "slot": 5,
+      "x": -20,
+      "z": 90,
+      "yawDeg": 0,
+      "desk": {
+        "x": -21.8,
+        "z": 87.3
+      },
+      "bed": {
+        "x": -17.4,
+        "z": 88.4
+      },
+      "door": {
+        "x": -20,
+        "z": 93.2
+      }
+    },
+    {
+      "slot": 6,
+      "x": 20,
+      "z": 90,
+      "yawDeg": 0,
+      "desk": {
+        "x": 18.2,
+        "z": 87.3
+      },
+      "bed": {
+        "x": 22.6,
+        "z": 88.4
+      },
+      "door": {
+        "x": 20,
+        "z": 93.2
+      }
+    },
+    {
+      "slot": 7,
+      "x": 60,
+      "z": 90,
+      "yawDeg": 0,
+      "desk": {
+        "x": 58.2,
+        "z": 87.3
+      },
+      "bed": {
+        "x": 62.6,
+        "z": 88.4
+      },
+      "door": {
+        "x": 60,
+        "z": 93.2
+      }
+    }
+  ],
+  "places": [
+    {
+      "id": "career_center",
+      "kind": "recruiting",
+      "district": "tech_campus",
+      "x": -200,
+      "z": -120,
+      "radius": 5,
+      "label": "Career Center",
+      "gatedCommands": [
+        "HIRE_CANDIDATE",
+        "MAKE_HIRE_OFFER",
+        "WITHDRAW_HIRE_OFFER"
+      ]
+    },
+    {
+      "id": "campus_cafe",
+      "kind": "cafe",
+      "district": "tech_campus",
+      "x": -235,
+      "z": -170,
+      "radius": 4,
+      "label": "Campus Caf\u00e9",
+      "gatedCommands": []
+    },
+    {
+      "id": "central_cafe",
+      "kind": "cafe",
+      "district": "downtown",
+      "x": -40,
+      "z": -120,
+      "radius": 4,
+      "label": "Central Caf\u00e9",
+      "gatedCommands": []
+    },
+    {
+      "id": "plaza",
+      "kind": "plaza",
+      "district": "downtown",
+      "x": 0,
+      "z": -140,
+      "radius": 12,
+      "label": "Founders Plaza",
+      "gatedCommands": []
+    },
+    {
+      "id": "marketing_agency",
+      "kind": "marketing_agency",
+      "district": "downtown",
+      "x": 40,
+      "z": -165,
+      "radius": 4,
+      "label": "Brightline Marketing Agency",
+      "gatedCommands": [
+        "SET_MARKETING_BUDGET"
+      ]
+    },
+    {
+      "id": "bank",
+      "kind": "bank",
+      "district": "business",
+      "x": 165,
+      "z": -120,
+      "radius": 4,
+      "label": "Harbor Bank",
+      "gatedCommands": [
+        "REQUEST_LOAN"
+      ]
+    },
+    {
+      "id": "investor_hub",
+      "kind": "investors",
+      "district": "business",
+      "x": 235,
+      "z": -120,
+      "radius": 4,
+      "label": "Investor Hub",
+      "gatedCommands": [
+        "REQUEST_FINANCING",
+        "ACCEPT_OFFER",
+        "DECLINE_OFFER"
+      ]
+    },
+    {
+      "id": "coworking",
+      "kind": "coworking",
+      "district": "business",
+      "x": 190,
+      "z": -175,
+      "radius": 6,
+      "label": "Hive Co-working",
+      "gatedCommands": []
+    },
+    {
+      "id": "client_meetings",
+      "kind": "client_meeting",
+      "district": "business",
+      "x": 245,
+      "z": -170,
+      "radius": 4,
+      "label": "Client Meeting Rooms",
+      "gatedCommands": [
+        "MEET_CLIENTS"
+      ]
+    },
+    {
+      "id": "gym",
+      "kind": "gym",
+      "district": "park",
+      "x": -235,
+      "z": 30,
+      "radius": 5,
+      "label": "Pulse Gym",
+      "gatedCommands": []
+    },
+    {
+      "id": "park_lawn",
+      "kind": "park",
+      "district": "park",
+      "x": -175,
+      "z": 85,
+      "radius": 15,
+      "label": "City Park",
+      "gatedCommands": []
+    },
+    {
+      "id": "data_center",
+      "kind": "data_center",
+      "district": "industrial",
+      "x": 215,
+      "z": 40,
+      "radius": 5,
+      "label": "Northgate Data Center",
+      "gatedCommands": []
+    },
+    {
+      "id": "dev_studio",
+      "kind": "dev_studio",
+      "district": "industrial",
+      "x": 175,
+      "z": 95,
+      "radius": 4,
+      "label": "Forge Dev Studio",
+      "gatedCommands": [
+        "SET_OUTSOURCED_DEV_BUDGET"
+      ]
+    }
+  ],
+  "taxiStands": [
+    {
+      "id": "taxi_campus",
+      "district": "tech_campus",
+      "x": -120,
+      "z": -100
+    },
+    {
+      "id": "taxi_downtown",
+      "district": "downtown",
+      "x": 0,
+      "z": -100
+    },
+    {
+      "id": "taxi_business",
+      "district": "business",
+      "x": 120,
+      "z": -100
+    },
+    {
+      "id": "taxi_park",
+      "district": "park",
+      "x": -120,
+      "z": 20
+    },
+    {
+      "id": "taxi_residential",
+      "district": "residential",
+      "x": 0,
+      "z": -10
+    },
+    {
+      "id": "taxi_industrial",
+      "district": "industrial",
+      "x": 120,
+      "z": 20
+    }
+  ],
+  "movement": {
+    "walkSpeed": 3.2,
+    "runSpeed": 6.0,
+    "scooterSpeed": 9.0,
+    "toleranceFactor": 1.35,
+    "interactRadius": 3.0,
+    "chatRadius": 20.0
+  }
+}
