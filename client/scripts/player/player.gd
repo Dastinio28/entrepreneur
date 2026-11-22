@@ -8,11 +8,12 @@ const RUN_SPEED: float = 6.0
 const ACCELERATION: float = 14.0
 const DECELERATION: float = 18.0
 const GRAVITY: float = 18.0
-const MOUSE_SENSITIVITY: float = 0.0025
 const ZOOM_MIN: float = 1.8
 const ZOOM_MAX: float = 6.0
 
 var input_enabled: bool = true
+## Radians per pixel of mouse motion; set from GameSettings.
+var mouse_sensitivity: float = GameSettings.DEFAULT_SENSITIVITY
 var _yaw: float = 0.0
 var _pitch: float = -0.35
 var _pivot: Node3D
@@ -92,8 +93,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_yaw -= event.relative.x * MOUSE_SENSITIVITY
-		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY, -1.2, 0.35)
+		_yaw -= event.relative.x * mouse_sensitivity
+		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, -1.2, 0.35)
 		_apply_orbit()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
