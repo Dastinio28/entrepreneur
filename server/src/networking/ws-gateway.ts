@@ -51,6 +51,8 @@ interface Connection {
   outSeq: number;
   inSeq: number;
   participantId: string | undefined;
+  /** The bearer token of the hello, kept to close the socket when that token is revoked (logout). */
+  token: string | undefined;
   lastActivityMs: number;
   abuse: number;
   /** Highest notification sequence already sent to this connection (in a snapshot or as a push). */
@@ -99,6 +101,11 @@ export class WsGateway {
     this.heartbeat.unref();
   }
 
+  /** Closes the sockets that authenticated with a token that was just revoked. */
+  disconnectToken(token: string): void {
+    for (const c of [...this.connections]) if (c.token === token) this.fail(c, 'NOT_AUTHENTICATED', 'Signed out', CLOSE.notAuthenticated);
+  }
+
   connectionCount(): number {
     return this.connections.size;
   }
@@ -110,6 +117,7 @@ export class WsGateway {
       outSeq: 0,
       inSeq: 0,
       participantId: undefined,
+      token: undefined,
       lastActivityMs: this.now(),
       abuse: 0,
       notifSeq: 0,
@@ -279,6 +287,7 @@ export class WsGateway {
       if (other !== conn && other.participantId === participantId) this.fail(other, 'SESSION_REPLACED', 'A newer connection took over this seat', CLOSE.replaced);
     }
     conn.participantId = participantId;
+    conn.token = message.payload.sessionToken;
     if (conn.helloTimer) clearTimeout(conn.helloTimer);
     const runtime = this.options.runtime();
     const participant = runtime.season.participants.find((p) => p.id === participantId);

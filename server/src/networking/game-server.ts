@@ -4,13 +4,20 @@
  *
  * HTTP (node:http, JSON):
  * - GET  /health, /v1/health               liveness
- * - POST /login {name, secret}             claims a free human seat or reconnects the seat owned by that name
+ * - POST /v1/auth/register {email, password, displayName}   creates an account, answers like login
+ * - POST /v1/auth/login {email, password}  -> {token, displayName, expiresAt}; the token goes into WS `hello`
+ * - POST /v1/auth/logout (Bearer)          revokes the session and closes its sockets (204)
+ * - GET  /v1/auth/session (Bearer)         {displayName, expiresAt} of a live account session
+ * - POST /login {name, secret}             LEGACY dev login (option legacyLogin / ENTREPRENEUR_LEGACY_LOGIN, default on):
+ *                                          claims a free human seat or reconnects the seat owned by that name
  * - GET  /state     (Bearer)               DEPRECATED polling fallback: the participant's view
  * - POST /command   (Bearer)               DEPRECATED fallback: one command, result returned
  * WebSocket: see ws-gateway.ts. The season clock runs on the server only; clients never change state.
  */
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { AuthService } from '../auth/accounts.ts';
+import type { AuthFailure } from '../auth/accounts.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
 import { SeasonRuntime } from './season-runtime.ts';
 import type { RuntimeOptions } from './season-runtime.ts';
@@ -27,6 +34,14 @@ export interface GameServerOptions {
   readonly msPerDay: number;
   readonly humanSeats: number;
   readonly seasonLengthDays: number;
+  /**
+   * Keeps the old `POST /login {name, secret}` working (default true: local single-player and the
+   * existing tests). `npm run server` reads `ENTREPRENEUR_LEGACY_LOGIN` (`0` turns it off for a
+   * server that other people can reach).
+   */
+  readonly legacyLogin?: boolean;
+  /** Wall clock for account sessions and throttling, in epoch ms (tests inject one). */
+  readonly now?: () => number;
   /** Snapshot cadence in game days (default 1). */
   readonly snapshotEveryDays?: number;
   /** Protocol timing overrides for tests (hello timeout, silence timeout, sweep interval in ms). */
@@ -37,10 +52,34 @@ export interface GameServerOptions {
 
 const MAX_BODY = 16 * 1024;
 
+function bearer(req: IncomingMessage): string {
+  const header = req.headers.authorization ?? '';
+  return header.startsWith('Bearer ') ? header.slice(7) : '';
+}
+
+function asRecord(body: unknown): Record<string, unknown> {
+  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+}
+
+function authStatus(failure: AuthFailure): number {
+  switch (failure.code) {
+    case 'INVALID_CREDENTIALS':
+      return 401;
+    case 'TOO_MANY_ATTEMPTS':
+    case 'RATE_LIMITED':
+      return 429;
+    case 'EMAIL_TAKEN':
+      return 409;
+    default:
+      return 400;
+  }
+}
+
 export class GameServer {
   readonly options: GameServerOptions;
   readonly runtime: SeasonRuntime;
   readonly sessions: Sessions;
+  readonly auth: AuthService;
   readonly gateway: WsGateway;
   private http: Server | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -64,7 +103,9 @@ export class GameServer {
       },
     });
     this.clockOriginMs = Date.now() - this.runtime.season.day * options.msPerDay;
-    this.sessions = new Sessions(() => this.runtime);
+    this.auth = new AuthService(this.runtime.global.db, options.now);
+    this.auth.purge();
+    this.sessions = new Sessions(() => this.runtime, options.now, this.auth);
     this.gateway = new WsGateway({
       runtime: () => this.runtime,
       sessions: this.sessions,
@@ -137,14 +178,33 @@ export class GameServer {
   }
 
   private authed(req: IncomingMessage): string | undefined {
-    const header = req.headers.authorization ?? '';
-    return this.sessions.participantOf(header.startsWith('Bearer ') ? header.slice(7) : '');
+    return this.sessions.participantOf(bearer(req));
+  }
+
+  private get legacyLogin(): boolean {
+    return this.options.legacyLogin ?? true;
+  }
+
+  /** Answers register/login: claims the account's seat first; a full season refuses and drops the new token. */
+  private accountReply(res: ServerResponse, result: ReturnType<AuthService['login']>): void {
+    if (!result.ok) {
+      const wait = result.retryAfterSeconds;
+      const body = { ok: false, code: result.code, message: result.message, error: { code: result.code, message: result.message }, ...(wait === undefined ? {} : { retryAfterSeconds: wait }) };
+      return this.send(res, authStatus(result), body, wait === undefined ? {} : { 'retry-after': String(wait) });
+    }
+    const participantId = this.sessions.seatOfAccount(result.userId, result.displayName);
+    if (participantId === undefined) {
+      this.auth.logout(result.token);
+      const message = 'Signed in, but this season has no free seat';
+      return this.send(res, 403, { ok: false, code: 'SEASON_FULL', message, error: { code: 'SEASON_FULL', message } });
+    }
+    this.send(res, 200, { ok: true, token: result.token, sessionToken: result.token, userId: result.userId, displayName: result.displayName, expiresAt: result.expiresAt, participantId });
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/v1/health')) {
-      return this.send(res, 200, { ok: true, status: 'ok', seasonId: this.season.seasonId, day: this.season.day, serverVersion: SERVER_VERSION, protocol: 1 });
+      return this.send(res, 200, { ok: true, status: 'ok', seasonId: this.season.seasonId, day: this.season.day, serverVersion: SERVER_VERSION, protocol: 1, auth: { accounts: true, legacyLogin: this.legacyLogin } });
     }
     let body: unknown = {};
     if (req.method === 'POST') {
@@ -160,7 +220,29 @@ export class GameServer {
         return this.send(res, 400, { ok: false, code: 'BAD_REQUEST', message: 'Invalid JSON body' });
       }
     }
+    const ip = req.socket.remoteAddress ?? 'unknown';
+    if (req.method === 'POST' && url.pathname === '/v1/auth/register') {
+      const b = asRecord(body);
+      return this.accountReply(res, this.auth.register(b.email, b.password, b.displayName, ip));
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/auth/login') {
+      const b = asRecord(body);
+      return this.accountReply(res, this.auth.login(b.email, b.password, ip));
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/auth/logout') {
+      const token = bearer(req);
+      if (token !== '' && this.auth.logout(token)) this.gateway.disconnectToken(token);
+      res.writeHead(204, { 'cache-control': 'no-store' });
+      return void res.end();
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/auth/session') {
+      const token = bearer(req);
+      const identity = this.auth.validate(token);
+      if (identity === undefined) return this.send(res, 401, { ok: false, code: 'UNAUTHORIZED', message: 'Sign in again' });
+      return this.send(res, 200, { ok: true, userId: identity.userId, displayName: identity.displayName, expiresAt: this.auth.expiryOf(token) });
+    }
     if (req.method === 'POST' && url.pathname === '/login') {
+      if (!this.legacyLogin) return this.send(res, 403, { ok: false, code: 'LEGACY_LOGIN_DISABLED', message: 'Sign in with an email account' });
       const b = (body ?? {}) as Record<string, unknown>;
       const result = this.login(b.name, b.secret);
       return this.send(res, result.ok ? 200 : result.code === 'TOO_MANY_ATTEMPTS' ? 429 : 403, result);

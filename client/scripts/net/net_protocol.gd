@@ -146,3 +146,42 @@ static func fresh_notifications(seen: Dictionary, list: Variant) -> Array[Dictio
 static func new_command_id() -> String:
 	var crypto: Crypto = Crypto.new()
 	return "cmd-" + crypto.generate_random_bytes(12).hex_encode()
+
+
+# ------------------------------------------------------------------ accounts
+const PASSWORD_MIN: int = 10
+const AUTH_STATUS_UNREACHABLE: String = "Server unreachable — start it with Lancer ENTREPRENEUR.bat"
+
+
+## Client-side check of the sign-in form (the server checks again). Returns an error text, or "".
+static func credentials_problem(email: String, password: String, display_name: String = "", registering: bool = false) -> String:
+	var mail: String = email.strip_edges()
+	var at: int = mail.find("@")
+	if at < 1 or mail.find(".", at) < at + 2 or mail.contains(" "):
+		return "Enter a valid email address."
+	if registering:
+		var name: String = display_name.strip_edges()
+		if name.length() < 2 or name.length() > 24:
+			return "Display name: 2 to 24 characters."
+		if password.length() < PASSWORD_MIN:
+			return "Password: at least %d characters." % PASSWORD_MIN
+	elif password == "":
+		return "Enter your password."
+	return ""
+
+
+## The text shown for a refused sign-in: the server's own message, plus the wait for a lockout.
+static func auth_error_text(data: Dictionary) -> String:
+	var text: String = str(data.get("message", "Sign-in refused"))
+	var wait: int = int(data.get("retryAfterSeconds", 0))
+	if wait > 0:
+		text += " (%s)" % wait_text(wait)
+	return text
+
+
+static func wait_text(seconds: int) -> String:
+	if seconds >= 120:
+		return "about %d minutes" % int(ceil(seconds / 60.0))
+	if seconds >= 60:
+		return "about a minute"
+	return "%d s" % seconds

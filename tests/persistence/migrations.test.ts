@@ -53,8 +53,9 @@ describe('global migrations', () => {
   it('create the expected tables', () => {
     const db = memoryDb();
     const report = applyMigrations(db, GLOBAL_MIGRATIONS_DIR, NOW);
-    expect(report).toEqual({ applied: [1, 2], skipped: [] });
+    expect(report).toEqual({ applied: [1, 2, 3], skipped: [] });
     expect(tableNames(db)).toEqual([
+      'account_seats',
       'achievements',
       'local_accounts',
       'player_profiles',
@@ -78,7 +79,7 @@ describe('global migrations', () => {
     );
     const file = loadMigrations(GLOBAL_MIGRATIONS_DIR)[0];
     expect(row).toEqual({ id: 1, name: 'initial', checksum: file?.checksum, applied_at_ms: NOW });
-    expect(loadMigrations(GLOBAL_MIGRATIONS_DIR).map((f) => f.name)).toEqual(['initial', 'local_server']);
+    expect(loadMigrations(GLOBAL_MIGRATIONS_DIR).map((f) => f.name)).toEqual(['initial', 'local_server', 'accounts']);
   });
 
   it('enforce foreign keys, uniqueness and seat rules', () => {
@@ -229,9 +230,9 @@ describe('applyMigrations', () => {
     const db = memoryDb();
     applyMigrations(db, GLOBAL_MIGRATIONS_DIR, NOW);
     const second = applyMigrations(db, GLOBAL_MIGRATIONS_DIR, NOW + 1000);
-    expect(second).toEqual({ applied: [], skipped: [1, 2] });
+    expect(second).toEqual({ applied: [], skipped: [1, 2, 3] });
     const rows = db.all<{ applied_at_ms: number }>('SELECT applied_at_ms FROM schema_migrations');
-    expect(rows).toEqual([{ applied_at_ms: NOW }, { applied_at_ms: NOW }]);
+    expect(rows).toEqual([{ applied_at_ms: NOW }, { applied_at_ms: NOW }, { applied_at_ms: NOW }]);
   });
 
   it('applies new migrations after existing ones, each in its own transaction', () => {
