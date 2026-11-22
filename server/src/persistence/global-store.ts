@@ -115,6 +115,7 @@ export interface LegacyImport {
  */
 export function importLegacyJson(dataDir: string, global: GlobalStore, nowMs: number): LegacyImport {
   const imported: string[] = [];
+  const toRename: string[] = [];
   const registryPath = join(dataDir, 'registry.json');
   const seasonPath = join(dataDir, 'season.json');
   const archiveDir = join(dataDir, 'archive');
@@ -138,11 +139,11 @@ export function importLegacyJson(dataDir: string, global: GlobalStore, nowMs: nu
       for (const file of readdirSync(archiveDir).filter((f) => f.endsWith('.json'))) {
         const a = JSON.parse(readFileSync(join(archiveDir, file), 'utf8')) as ArchivedSeason;
         global.archiveSeason(a, nowMs);
-        imported.push(`archive/${file}`);
+        toRename.push(join(archiveDir, file));
       }
     }
   });
-  for (const p of [registryPath, ...(season !== undefined ? [seasonPath] : [])]) {
+  for (const p of [registryPath, ...(season !== undefined ? [seasonPath] : []), ...toRename]) {
     if (existsSync(p)) {
       renameSync(p, `${p}.imported`);
       imported.push(p.slice(dataDir.length + 1));
