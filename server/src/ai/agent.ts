@@ -125,6 +125,22 @@ function manageMarketing(state: SeasonState, p: Participant, profile: AiProfileD
   }
 }
 
+/** Raises equity when growth needs fuel; accepts only offers that keep the founder in control. */
+function manageFinancing(state: SeasonState, p: Participant, profile: AiProfileData, company: Company, log: AiDecisionLog[]): void {
+  for (const offer of company.offers) {
+    const accept = offer.stakeBp <= 1500 + profile.financingAppetite * 15;
+    submit(state, p, { type: accept ? 'ACCEPT_OFFER' : 'DECLINE_OFFER', offerId: offer.id }, log);
+  }
+  if (profile.financingAppetite < 50 || state.day % 28 !== 0) return;
+  if (!productsOf(state, company).some((x) => x.status === 'live')) return;
+  if (runwayMonths(state, company) > profile.minRunwayMonths + 6) return;
+  if (company.founderStakeBp < 6000) return; // never give away control
+  if (cashOf(state, company.id) > monthlyBurnOf(state, company) * 6) return;
+  const mrr = mrrOf(state, company);
+  const request = mrr >= 500_000 ? { archetypeId: 'seed_fund', amountCents: 25_000_000 } : { archetypeId: 'business_angel', amountCents: 2_500_000 };
+  submit(state, p, { type: 'REQUEST_FINANCING', ...request }, log);
+}
+
 /** One AI review: called by the season runner once a day; each agent acts every 7 days. */
 export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDecisionLog[] {
   state.participants.forEach((p, index) => {
@@ -158,6 +174,7 @@ export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDe
     }
     manageMarketing(state, p, profile, company, log);
     manageTeam(state, p, profile, company, log);
+    manageFinancing(state, p, profile, company, log);
   });
   return log;
 }

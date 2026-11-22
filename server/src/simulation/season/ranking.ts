@@ -28,6 +28,8 @@ export interface CompanyKpis {
   readonly churnBp: number;
   readonly innovation: number;
   readonly payrollReliabilityBp: number;
+  readonly founderStakeBp: number;
+  readonly founderStakeValueCents: number;
 }
 
 export interface RankingRow extends CompanyKpis {
@@ -94,12 +96,14 @@ export function companyKpis(state: SeasonState, company: Company): CompanyKpis {
     churnBp,
     innovation: quality + Math.min(200, company.firstToMarketCount * 100),
     payrollReliabilityBp: onTime,
+    founderStakeBp: company.founderStakeBp,
+    founderStakeValueCents: Math.floor((valuation * company.founderStakeBp) / 10000),
   };
 }
 
 /** Overall score 0–1000 with the weights of shared/rules/ranking.json. */
 function score(k: CompanyKpis, maxValuation: number): number {
-  const valuation = maxValuation > 0 ? (k.valuationCents * 1000) / maxValuation : 0;
+  const valuation = maxValuation > 0 ? (k.founderStakeValueCents * 1000) / maxValuation : 0;
   const profitability = clamp(((k.operatingMarginBp + 5000) * 1000) / 8000, 0, 1000);
   const growth = clamp(((k.growthBp + 2000) * 1000) / 22000, 0, 1000);
   const share = k.marketShareBp / 10;
@@ -110,7 +114,7 @@ function score(k: CompanyKpis, maxValuation: number): number {
 
 export function computeRankings(state: SeasonState): SeasonRankings {
   const kpis = state.companies.map((c) => companyKpis(state, c));
-  const maxValuation = Math.max(0, ...kpis.map((k) => k.valuationCents));
+  const maxValuation = Math.max(0, ...kpis.map((k) => k.founderStakeValueCents));
   const rows = kpis.map((k) => ({ ...k, score: k.status === 'bankrupt' ? 0 : score(k, maxValuation) }));
   rows.sort(
     (a, b) =>

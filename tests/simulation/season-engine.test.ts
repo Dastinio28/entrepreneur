@@ -180,3 +180,30 @@ describe('full AI season', () => {
     expect(r.overall[0]!.rank).toBe(1);
   });
 });
+
+describe('equity financing', () => {
+  it('refuses founders without a live product and amounts out of range', () => {
+    const s = soloSeason();
+    applyCommand(s, 'h1', { type: 'CREATE_COMPANY', name: 'Early Days', contributionCents: 900_000 });
+    expect(applyCommand(s, 'h1', { type: 'REQUEST_FINANCING', archetypeId: 'business_angel', amountCents: 2_500_000 })).toMatchObject({ code: 'NO_LIVE_PRODUCT' });
+    expect(applyCommand(s, 'h1', { type: 'REQUEST_FINANCING', archetypeId: 'business_angel', amountCents: 100 })).toMatchObject({ code: 'AMOUNT_RANGE' });
+    expect(applyCommand(s, 'h1', { type: 'REQUEST_FINANCING', archetypeId: 'santa', amountCents: 100 })).toMatchObject({ code: 'UNKNOWN_INVESTOR' });
+    expect(applyCommand(s, 'h1', { type: 'ACCEPT_OFFER', offerId: 'offer_999' })).toMatchObject({ code: 'UNKNOWN_OFFER' });
+  });
+
+  it('an accepted round brings cash as share premium and dilutes the founder; valuation is not cash', () => {
+    const s = createSeason({ seasonId: 'f', seed: 'funding', humans: [], lengthDays: 720 });
+    const log = runToEnd(s);
+    const accepted = log.filter((l) => l.command.type === 'ACCEPT_OFFER' && l.result.ok);
+    const requested = log.filter((l) => l.command.type === 'REQUEST_FINANCING');
+    expect(requested.length).toBeGreaterThan(0);
+    for (const c of s.companies) {
+      const premium = balanceOf(s.ledger, c.id, ACCOUNTS.SHARE_PREMIUM.code);
+      if (premium > 0) expect(c.founderStakeBp).toBeLessThan(10000);
+      else expect(c.founderStakeBp).toBe(10000);
+      expect(trialBalance(s.ledger, c.id).isBalanced).toBe(true);
+    }
+    const funded = s.companies.filter((c) => c.founderStakeBp < 10000).length;
+    expect(funded).toBe(new Set(accepted.map((a) => a.participantId)).size);
+  });
+});

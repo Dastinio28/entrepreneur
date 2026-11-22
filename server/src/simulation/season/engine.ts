@@ -17,6 +17,7 @@ import { createRng, fromState } from '../random/prng.ts';
 import type { Rng } from '../random/prng.ts';
 import { catalog, qualityFromPoints, roleData, segmentData } from './catalog.ts';
 import { modifierBp, updateEvents } from './events.ts';
+import { closeRound, evaluateRequest, investorArchetypes, OFFER_VALIDITY_DAYS } from './financing.ts';
 import type { Company, Employee, Participant, Product, SeasonState } from './state.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, segmentMap } from './state.ts';
 
@@ -228,7 +229,10 @@ export type Command =
   | { type: 'LAUNCH_PRODUCT'; productId: string }
   | { type: 'SET_MARKETING_BUDGET'; productId: string; dailyBudgetCents: number }
   | { type: 'HIRE_CANDIDATE'; candidateId: string }
-  | { type: 'FIRE_EMPLOYEE'; employeeId: string };
+  | { type: 'FIRE_EMPLOYEE'; employeeId: string }
+  | { type: 'REQUEST_FINANCING'; archetypeId: string; amountCents: number }
+  | { type: 'ACCEPT_OFFER'; offerId: string }
+  | { type: 'DECLINE_OFFER'; offerId: string };
 
 export type CommandResult = { ok: true; id?: string } | { ok: false; code: string; message: string };
 
@@ -271,6 +275,13 @@ export function parseCommand(raw: unknown): Command | CommandResult {
     case 'FIRE_EMPLOYEE':
       if (typeof c.employeeId !== 'string') return fail('INVALID', 'employeeId required');
       return { type: 'FIRE_EMPLOYEE', employeeId: c.employeeId };
+    case 'REQUEST_FINANCING':
+      if (typeof c.archetypeId !== 'string' || !isInt(c.amountCents)) return fail('INVALID', 'archetypeId and amountCents required');
+      return { type: 'REQUEST_FINANCING', archetypeId: c.archetypeId, amountCents: c.amountCents };
+    case 'ACCEPT_OFFER':
+    case 'DECLINE_OFFER':
+      if (typeof c.offerId !== 'string') return fail('INVALID', 'offerId required');
+      return { type: c.type, offerId: c.offerId };
     default:
       return fail('UNKNOWN_COMMAND', `Unknown or unsupported command type ${String(c.type)}`);
   }
@@ -307,6 +318,8 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
       payrollOverdueSinceDay: null,
       firstToMarketCount: 0,
       history: [],
+      founderStakeBp: 10000,
+      offers: [],
     };
     state.ledger = registerEntity(state.ledger, company.id, 'company');
     post(state, capitalContributionDraft(participant.personEntityId, company.id, tickOf(state), cmd.contributionCents, null));
@@ -418,6 +431,35 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
         line(company.id, ACCOUNTS.CASH.code, 0, severance),
       ]);
       company.employees = company.employees.filter((x) => x.id !== e.id);
+      return { ok: true };
+    }
+    case 'REQUEST_FINANCING': {
+      const archetype = investorArchetypes().find((a) => a.id === cmd.archetypeId);
+      if (archetype === undefined) return fail('UNKNOWN_INVESTOR', 'Unknown investor type');
+      if (company.offers.some((o) => o.archetypeId === archetype.id)) return fail('OFFER_PENDING', 'An offer from this investor is already waiting');
+      const decision = evaluateRequest(state, company, archetype, cmd.amountCents);
+      if (!decision.ok) return decision;
+      const offerId = newId(state, 'offer');
+      company.offers.push({
+        id: offerId,
+        archetypeId: archetype.id,
+        investorName: archetype.displayName,
+        amountCents: cmd.amountCents,
+        preMoneyCents: decision.preMoneyCents,
+        stakeBp: decision.stakeBp,
+        expiresDay: state.day + OFFER_VALIDITY_DAYS,
+      });
+      return { ok: true, id: offerId };
+    }
+    case 'ACCEPT_OFFER':
+    case 'DECLINE_OFFER': {
+      const offer = company.offers.find((o) => o.id === cmd.offerId);
+      if (offer === undefined) return fail('UNKNOWN_OFFER', 'Offer expired or unknown');
+      company.offers = company.offers.filter((o) => o.id !== offer.id);
+      if (cmd.type === 'ACCEPT_OFFER') {
+        closeRound(state, company, offer.amountCents, offer.stakeBp, offer.investorName);
+        state.news.push({ day: state.day, text: `${company.name} raised ${Math.round(offer.amountCents / 100).toLocaleString('en-GB')} € from a ${offer.investorName}.` });
+      }
       return { ok: true };
     }
   }
@@ -687,7 +729,10 @@ export function stepDay(state: SeasonState): void {
       m.qualityExpectation += Math.round((seg.qualityExpectationDriftPerMonth * (10000 + modifierBp(state, 'quality_expectation', null))) / 10000);
     }
   }
-  for (const c of active) checkBankruptcy(state, c);
+  for (const c of active) {
+    checkBankruptcy(state, c);
+    c.offers = c.offers.filter((o) => o.expiresDay > state.day);
+  }
   withRng(state, (rng) => refreshCandidates(state, rng));
   if (state.news.length > 200) state.news = state.news.slice(-200);
   if (state.day >= state.endDay) state.status = 'ended';

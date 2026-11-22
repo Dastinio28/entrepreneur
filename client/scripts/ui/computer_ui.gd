@@ -170,6 +170,17 @@ func _company_view(s: Dictionary) -> void:
 		["Receivables", _money(bal.get("receivablesCents", 0))], ["Payables", _money(bal.get("payablesCents", 0))],
 		["Accrued payroll", _money(bal.get("accruedPayrollCents", 0))], ["Share capital", _money(bal.get("shareCapitalCents", 0))],
 	]))
+	_content.add_child(_title("Investors — you own %s" % MoneyFormat.format_bp_percent(int(company.get("founderStakeBp", 10000)))))
+	for offer: Dictionary in company.get("offers", []):
+		var oid: String = str(offer.get("id"))
+		_content.add_child(_row([_label("%s offers %s for %s (pre-money %s), until day %d" % [offer.get("investorName"), _money(offer.get("amountCents", 0)), MoneyFormat.format_bp_percent(int(offer.get("stakeBp", 0))), _money(offer.get("preMoneyCents", 0)), int(offer.get("expiresDay", 0))], 15, TEXT),
+			_button("Accept", func() -> void: api.send_command({"type": "ACCEPT_OFFER", "offerId": oid})),
+			_button("Decline", func() -> void: api.send_command({"type": "DECLINE_OFFER", "offerId": oid}))]))
+	for inv: Dictionary in company.get("investors", []):
+		var aid: String = str(inv.get("id"))
+		var amount_spin: SpinBox = _euros_spin(int(inv.get("amountMinCents", 0)) / 100, int(inv.get("amountMaxCents", 0)) / 100, int(inv.get("amountMinCents", 0)) / 100)
+		_content.add_child(_row([_label("%s (%s – %s)" % [inv.get("name"), _money(inv.get("amountMinCents", 0)), _money(inv.get("amountMaxCents", 0))], 15, TEXT), amount_spin,
+			_button("Pitch", func() -> void: api.send_command({"type": "REQUEST_FINANCING", "archetypeId": aid, "amountCents": int(amount_spin.value) * 100}))]))
 
 
 func _product_view(s: Dictionary) -> void:

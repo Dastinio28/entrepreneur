@@ -93,6 +93,19 @@ export interface Company {
   payrollOverdueSinceDay: number | null;
   firstToMarketCount: number;
   history: MonthlySnapshot[];
+  /** Founder ownership in bp (10,000 = 100%); equity rounds dilute it. */
+  founderStakeBp: number;
+  offers: FinancingOffer[];
+}
+
+export interface FinancingOffer {
+  readonly id: string;
+  readonly archetypeId: string;
+  readonly investorName: string;
+  readonly amountCents: number;
+  readonly preMoneyCents: number;
+  readonly stakeBp: number;
+  readonly expiresDay: number;
 }
 
 export interface Participant {

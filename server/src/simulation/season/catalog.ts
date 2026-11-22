@@ -60,6 +60,7 @@ export interface AiProfileData {
   readonly hiringAggressiveness: number;
   readonly riskTolerance: number;
   readonly adaptivity: number;
+  readonly financingAppetite: number;
 }
 
 export interface AiCompanyIdentity {

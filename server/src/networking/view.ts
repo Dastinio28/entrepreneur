@@ -7,6 +7,7 @@ import { SEGMENT_IDS } from '../../../shared/constants/catalog-ids.ts';
 import { balanceOf } from '../simulation/finance/ledger.ts';
 import { incomeStatement } from '../simulation/finance/statements.ts';
 import { segmentData } from '../simulation/season/catalog.ts';
+import { investorArchetypes } from '../simulation/season/financing.ts';
 import { cashOf, companyById, monthlyBurnOf, productivityBp } from '../simulation/season/engine.ts';
 import { companyKpis, computeRankings } from '../simulation/season/ranking.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
@@ -45,6 +46,9 @@ export function buildView(
       monthToDate: month,
       sinceFounding: total,
       payrollOverdueSinceDay: company.payrollOverdueSinceDay,
+      founderStakeBp: company.founderStakeBp,
+      offers: company.offers,
+      investors: investorArchetypes().map((a) => ({ id: a.id, name: a.displayName, amountMinCents: a.amountMinCents, amountMaxCents: a.amountMaxCents })),
       products: state.products
         .filter((p) => p.companyId === id && p.status !== 'retired')
         .map((p) => ({
