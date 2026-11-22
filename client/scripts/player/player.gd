@@ -20,6 +20,12 @@ var _pivot: Node3D
 var _arm: SpringArm3D
 var _body: Node3D
 var _bob: float = 0.0
+var _breath: float = 0.0
+var _left_leg: Node3D
+var _right_leg: Node3D
+var _left_arm: Node3D
+var _right_arm: Node3D
+var _torso: Node3D
 
 
 func _ready() -> void:
@@ -70,14 +76,12 @@ func _build_body() -> Node3D:
 	torso.material_override = jacket
 	torso.position.y = 1.12
 	root.add_child(torso)
-	var legs: MeshInstance3D = MeshInstance3D.new()
-	var legs_mesh: CapsuleMesh = CapsuleMesh.new()
-	legs_mesh.radius = 0.22
-	legs_mesh.height = 0.85
-	legs.mesh = legs_mesh
-	legs.material_override = trousers
-	legs.position.y = 0.45
-	root.add_child(legs)
+	# Limbs hang from pivots at the hips and shoulders so the gait can swing them.
+	_left_leg = _limb(root, Vector3(-0.11, 0.86, 0.0), 0.1, 0.84, trousers)
+	_right_leg = _limb(root, Vector3(0.11, 0.86, 0.0), 0.1, 0.84, trousers)
+	_left_arm = _limb(root, Vector3(-0.33, 1.44, 0.0), 0.07, 0.66, jacket)
+	_right_arm = _limb(root, Vector3(0.33, 1.44, 0.0), 0.07, 0.66, jacket)
+	_torso = torso
 	var head: MeshInstance3D = MeshInstance3D.new()
 	var head_mesh: SphereMesh = SphereMesh.new()
 	head_mesh.radius = 0.16
@@ -87,6 +91,44 @@ func _build_body() -> Node3D:
 	head.position.y = 1.72
 	root.add_child(head)
 	return root
+
+
+func _limb(root: Node3D, pivot_pos: Vector3, radius: float, length: float, material: Material) -> Node3D:
+	var pivot: Node3D = Node3D.new()
+	pivot.position = pivot_pos
+	root.add_child(pivot)
+	var mesh_instance: MeshInstance3D = MeshInstance3D.new()
+	var mesh: CapsuleMesh = CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = length
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	mesh_instance.position.y = -length / 2.0
+	pivot.add_child(mesh_instance)
+	return pivot
+
+
+## Limb swing in radians for a gait phase and horizontal speed: walking swings about 0.5 rad,
+## running a little more; standing still returns zero.
+static func gait_swing(phase: float, speed: float) -> float:
+	if speed < 0.2:
+		return 0.0
+	var amplitude: float = clampf(0.18 + speed * 0.1, 0.0, 0.8)
+	return sin(phase) * amplitude
+
+
+func _animate(delta: float, speed: float) -> void:
+	_breath += delta * 1.6
+	var swing: float = gait_swing(_bob, speed)
+	var k: float = minf(1.0, 14.0 * delta)
+	_left_leg.rotation.x = lerpf(_left_leg.rotation.x, swing, k)
+	_right_leg.rotation.x = lerpf(_right_leg.rotation.x, -swing, k)
+	_left_arm.rotation.x = lerpf(_left_arm.rotation.x, -swing * 0.8, k)
+	_right_arm.rotation.x = lerpf(_right_arm.rotation.x, swing * 0.8, k)
+	# Idle: a slow breath; moving: a slight forward lean.
+	var lean: float = -clampf(speed * 0.025, 0.0, 0.15)
+	_torso.rotation.x = lerpf(_torso.rotation.x, lean, k)
+	_torso.scale = Vector3.ONE * (1.0 + (sin(_breath) * 0.012 if speed < 0.2 else 0.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -138,3 +180,4 @@ func _physics_process(delta: float) -> void:
 		_body.position.y = absf(sin(_bob)) * 0.05
 	else:
 		_body.position.y = lerpf(_body.position.y, 0.0, 10.0 * delta)
+	_animate(delta, flat.length())

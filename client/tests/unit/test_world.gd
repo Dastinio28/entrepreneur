@@ -29,3 +29,10 @@ func test_world_builder_places_office_and_computer() -> void:
 	assert_true(builder.computer_position.y > 0.5, "computer sits on the desk")
 	assert_true(builder.screen_material != null, "screen material exists")
 	root.free()
+
+
+func test_gait_swing_is_still_at_rest_and_bounded() -> void:
+	assert_eq(Player.gait_swing(1.0, 0.0), 0.0, "no swing when standing")
+	assert_true(absf(Player.gait_swing(PI / 2.0, 3.2)) > 0.3, "visible swing when walking")
+	assert_true(absf(Player.gait_swing(PI / 2.0, 100.0)) <= 0.8, "swing is bounded")
+	assert_true(absf(Player.gait_swing(PI / 2.0, 6.0)) > absf(Player.gait_swing(PI / 2.0, 3.2)), "running swings more")
