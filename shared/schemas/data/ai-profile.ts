@@ -29,7 +29,7 @@ export const aiProfileSchema = z.strictObject({
   description: descriptionSchema,
   weights: aiWeightsSchema,
   /** Runway (months of burn covered by cash) the AI tries never to fall below. */
-  minRunwayMonths: z.int().min(0).max(36),
+  minRunwayMonths: z.number().min(0).max(36),
   /** Largest share of monthly revenue the AI is willing to spend on marketing. */
   maxMarketingShareOfRevenueBp: z.int().min(0).max(20_000),
   /** Target price relative to the segment reference price; 10,000 = at the reference. */

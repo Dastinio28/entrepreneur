@@ -82,7 +82,8 @@ export function financialManagementScore(state: SeasonState, company: Company, k
   const debt = company.loans.reduce((n, l) => n + l.outstandingCents, 0);
   const debtLoad = clamp(debt / Math.max(1, k.cashCents + k.mrrCents * 6), 0, 1);
   const reliability = (150 * k.payrollReliabilityBp) / 10000 + (company.payrollOverdueSinceDay === null ? 50 * (1 - debtLoad) : 0);
-  return Math.round(liquidity + profitability + efficiency + reliability);
+  // One decimal: companies with near-identical books must not tie on rounding alone.
+  return Math.round((liquidity + profitability + efficiency + reliability) * 10) / 10;
 }
 
 /** Completed months needed before growth and margin are shown (below this they read "n/a"). */
@@ -215,7 +216,7 @@ export function computeRankings(state: SeasonState): SeasonRankings {
       highest_profitability: top((k) => k.operatingMarginBp, (v) => signed(v, ''), '%'),
       largest_market_share: top((k) => (k.mrrCents > 0 ? k.marketShareBp : null), (v) => `${(v / 100).toFixed(1)}%`, '%'),
       best_innovation: top((k) => (hasLiveProduct(k) ? k.innovation : null), (v) => `${v} pts`, 'pts'),
-      best_financial_management: top(financialScore, (v) => `${v} pts`, 'pts'),
+      best_financial_management: top(financialScore, (v) => `${v.toFixed(1)} pts`, 'pts'),
     },
   };
 }

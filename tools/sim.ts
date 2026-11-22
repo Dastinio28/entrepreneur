@@ -10,7 +10,9 @@
  *
  * With `--seeds` it runs many seasons of 8 competitors and prints a calibration report: per AI profile
  * and for the scripted player (`--policy idle|competent|top`, one human seat), the median, 5th and 95th
- * percentile MRR at months 6, 12, 18 and 24, bankruptcies and cash crunches. See ECONOMY_RULES 28.
+ * percentile MRR at months 6, 12, 18 and 24, bankruptcies and cash crunches, the Gini coefficient of
+ * market share and the scripted player's rank distribution. See ECONOMY_RULES 28 (200 seeds is the
+ * reference run: `npm run sim -- --seeds 1-200 --policy competent`).
  */
 import { runAiAgents } from '../server/src/ai/agent.ts';
 import { catalog } from '../server/src/simulation/season/catalog.ts';
@@ -18,6 +20,7 @@ import { createSeason, stepDay } from '../server/src/simulation/season/engine.ts
 import { computeRankings } from '../server/src/simulation/season/ranking.ts';
 import type { SeasonState } from '../server/src/simulation/season/state.ts';
 import { createBot, POLICY_NAMES } from './bot-policies.ts';
+import { gini } from './sim-stats.ts';
 import type { PolicyName } from './bot-policies.ts';
 
 const eur = (c: number) => `€${(c / 100).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`;
@@ -77,7 +80,7 @@ interface CompanyOutcome {
 
 const MONTHS = [6, 12, 18, 24];
 
-function playSeason(seed: string, policy: PolicyName | 'none', days: number): { state: SeasonState; outcomes: CompanyOutcome[] } {
+function playSeason(seed: string, policy: PolicyName | 'none', days: number): { state: SeasonState; outcomes: CompanyOutcome[]; gini: number } {
   const humans = policy === 'none' ? [] : [{ id: 'h1', name: 'Bot' }];
   const state = createSeason({ seasonId: `sim_${seed}`, seed, humans, lengthDays: days });
   const bot = policy === 'none' ? undefined : createBot(policy, 'h1');
@@ -105,7 +108,7 @@ function playSeason(seed: string, policy: PolicyName | 'none', days: number): { 
       rank: row.rank,
     };
   });
-  return { state, outcomes };
+  return { state, outcomes, gini: gini(ranking.overall.map((r) => r.marketShareBp)) };
 }
 
 function quantile(sorted: number[], q: number): number {
@@ -136,10 +139,15 @@ function batch(args: Map<string, string>): void {
   const started = performance.now();
   const all: CompanyOutcome[] = [];
   const perSeason: { seed: string; crunchCount: number; bankrupt: number; competitors: number }[] = [];
+  const ginis: number[] = [];
   for (const seed of seeds) {
-    const { outcomes } = playSeason(seed, policy, days);
+    const result = playSeason(seed, policy, days);
+    const { outcomes } = result;
     all.push(...outcomes);
-    perSeason.push({ seed, crunchCount: outcomes.filter((o) => o.crunch).length, bankrupt: outcomes.filter((o) => o.status === 'bankrupt').length, competitors: outcomes.length });
+    ginis.push(result.gini);
+    // Crunch statistics count AI companies only: the scripted player is a separate question.
+    const ai = outcomes.filter((o) => !o.isBot);
+    perSeason.push({ seed, crunchCount: ai.filter((o) => o.crunch).length, bankrupt: ai.filter((o) => o.status === 'bankrupt').length, competitors: outcomes.length });
   }
   console.log(`seasons=${seeds.length} policy=${policy} days=${days} competitors/season=${all.length / seeds.length} in ${Math.round(performance.now() - started)} ms`);
   const labels = [...new Set(all.map((o) => o.label))].sort();
@@ -151,7 +159,15 @@ function batch(args: Map<string, string>): void {
   const worst = aiMedians.reduce((a, b) => (a.m < b.m ? a : b));
   console.log(`AI profile spread: best median ${eur(best)}, worst ${worst.l} ${eur(worst.m)} (factor ${(best / Math.max(1, worst.m)).toFixed(1)}; target within 3x)`);
   const seasonsWithCrunch = perSeason.filter((s) => s.crunchCount > 0).length;
-  console.log(`seasons with at least one cash crunch: ${seasonsWithCrunch}/${seeds.length} (${Math.round((seasonsWithCrunch * 100) / seeds.length)}%); AI bankrupt ${ai.filter((o) => o.status === 'bankrupt').length}/${ai.length}`);
+  console.log(`AI seasons with at least one AI cash crunch: ${seasonsWithCrunch}/${seeds.length} (${Math.round((seasonsWithCrunch * 100) / seeds.length)}%; target 60-100%); AI bankrupt ${ai.filter((o) => o.status === 'bankrupt').length}/${ai.length} (${((ai.filter((o) => o.status === 'bankrupt').length * 100) / Math.max(1, ai.length)).toFixed(1)}%; target at most 10%)`);
+  const sortedGini = [...ginis].sort((a, b) => a - b);
+  console.log(`Gini of market share at season end: median ${quantile(sortedGini, 0.5).toFixed(2)}, 5th ${quantile(sortedGini, 0.05).toFixed(2)}, 95th ${quantile(sortedGini, 0.95).toFixed(2)}`);
+  const bots = all.filter((o) => o.isBot);
+  if (bots.length > 0) {
+    const ranks = bots.map((o) => o.rank);
+    const counts = Array.from({ length: 8 }, (_, i) => ranks.filter((r) => r === i + 1).length);
+    console.log(`bot final rank: average ${(ranks.reduce((a, b) => a + b, 0) / ranks.length).toFixed(2)}; distribution 1..8 = ${counts.join(' ')}`);
+  }
   const idle = all.filter((o) => o.isBot && o.label === 'bot:idle');
   if (idle.length > 0) {
     const decayed = idle.filter((o) => o.mrr[3]! < o.peakMrr * 0.25).length;

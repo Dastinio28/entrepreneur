@@ -9,7 +9,11 @@ import { join } from 'node:path';
 import type { SegmentId } from '../../../../shared/constants/catalog-ids.ts';
 import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
 import type { Rng } from '../random/prng.ts';
+import { ACCOUNTS } from '../../../../shared/constants/accounts.ts';
+import { balanceOf } from '../finance/ledger.ts';
+import { entry, line } from './helpers.ts';
 import { notifyCompany } from './notifications.ts';
+import { cashOf, mrrOf, productsOf } from './queries.ts';
 import type { ActiveEvent, SeasonState } from './state.ts';
 
 interface EventTemplate {
@@ -35,6 +39,10 @@ export const SUPPORTED_EFFECTS = new Set([
   'marketing_efficiency',
   'churn',
   'salary_market',
+  'customer_loss',
+  'incident_cost',
+  'collection_delay',
+  'payout_hold',
 ]);
 const SUPPORTED_METRICS = new Set(['elapsedDays', 'demandModifierBp', 'activeEventCount', 'segmentPenetrationBp']);
 
@@ -81,6 +89,40 @@ function metric(state: SeasonState, name: string, segment: SegmentId | null): nu
   }
 }
 
+/**
+ * One-time cash shocks that fire when an event starts (ECONOMY_RULES 22.4): customers lost at once
+ * (`customer_loss`) and the emergency bill of an incident (`incident_cost`, a share of the month's MRR).
+ */
+export function applyOnsetEffects(state: SeasonState, event: ActiveEvent): void {
+  for (const effect of event.effects) {
+    if (effect.target === 'customer_loss') {
+      for (const p of state.products) {
+        if (p.status !== 'live') continue;
+        for (const s of SEGMENT_IDS) {
+          if (event.segment !== null && event.segment !== s) continue;
+          const lost = Math.floor((p.customers[s] * effect.deltaBp) / 10000);
+          p.customers[s] -= lost;
+          p.lostThisMonth += lost;
+        }
+      }
+    } else if (effect.target === 'incident_cost') {
+      for (const company of state.companies) {
+        if (company.status !== 'active') continue;
+        const mrr = mrrOf(state, company);
+        const bill = Math.floor((mrr * effect.deltaBp) / 10000);
+        if (bill <= 0 || !productsOf(state, company).some((p) => p.status === 'live')) continue;
+        entry(state, 'HOSTING_ACCRUAL', `${event.name}: emergency capacity and credits`, [
+          line(company.id, ACCOUNTS.HOSTING_INFRASTRUCTURE.code, bill, 0),
+          line(company.id, ACCOUNTS.ACCOUNTS_PAYABLE.code, 0, bill),
+        ]);
+        // The supplier is paid on the spot when cash allows; otherwise the bill waits on the books.
+        const pay = Math.min(bill, cashOf(state, company.id), balanceOf(state.ledger, company.id, ACCOUNTS.ACCOUNTS_PAYABLE.code));
+        if (pay > 0) entry(state, 'AP_PAYMENT', `${event.name}: supplier paid`, [line(company.id, ACCOUNTS.ACCOUNTS_PAYABLE.code, pay, 0), line(company.id, ACCOUNTS.CASH.code, 0, pay)]);
+      }
+    }
+  }
+}
+
 /** Daily: expire finished events, then maybe trigger one new event (about one every 30 days). */
 export function updateEvents(state: SeasonState, rng: Rng): void {
   const expired = state.events.filter((e) => e.endDay <= state.day);
@@ -118,6 +160,7 @@ export function updateEvents(state: SeasonState, rng: Rng): void {
   state.events.push(event);
   state.eventCooldowns[t.id] = event.endDay + t.cooldownDays;
   state.news.push({ day: state.day, text: `${t.name}${chosen.segment ? ` (${chosen.segment})` : ''}: ${t.description}` });
+  applyOnsetEffects(state, event);
   for (const company of state.companies) {
     if (company.status !== 'active') continue;
     const affected = event.segment === null || state.products.some((p) => p.companyId === company.id && p.status !== 'retired' && p.segments.includes(event.segment as SegmentId));

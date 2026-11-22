@@ -8,6 +8,12 @@
  * (AI hires through MAKE_HIRE_OFFER), notifications and offers in the state, windowed growth and margin
  * in the score, partial payroll payments with daily arrears retry, and the calibration data changes
  * (freelancer prospect flow, AI pricing stances; ECONOMY_RULES 28.3).
+ *
+ * Re-recorded again on 2026-11-22 (build round 3, economy track), deliberately: unclaimed seats carry a
+ * stand-in identity and the season a registration window (ECONOMY_RULES 31), four cash shock events
+ * (22.4), riskier AI floors with a payroll cushion and a distress reflex (AI_DESIGN 8), a medium business
+ * recalibration, the continuous financial management score and the repaired euro sign in three
+ * notification texts (they were stray cp1252 bytes).
  */
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

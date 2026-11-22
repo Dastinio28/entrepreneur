@@ -41,20 +41,32 @@ export function monthlyClose(state: SeasonState, company: Company): void {
       const pay = segmentData(s).payment;
       const card = Math.round((gross * pay.cardShareBp) / 10000);
       const invoice = gross - card;
+      // Cash shocks: while a collection delay (invoices) or a payout hold (cards) is active, money reaches the bank later.
+      const delayDays = Math.max(0, Math.round(modifierBp(state, 'collection_delay', s) / 100));
+      const holdDays = Math.max(0, Math.round(modifierBp(state, 'payout_hold', s) / 100));
       if (card > 0) {
         const fee = Math.round((card * CARD_FEE_BP) / 10000);
-        entry(state, 'SUBSCRIPTION_CARD_PAYMENT', `${p.name} card subscriptions (${s})`, [
-          line(id, ACCOUNTS.CASH.code, card - fee, 0),
-          line(id, ACCOUNTS.PAYMENT_PROCESSING_FEES.code, fee, 0),
-          line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, card),
-        ]);
+        if (holdDays === 0) {
+          entry(state, 'SUBSCRIPTION_CARD_PAYMENT', `${p.name} card subscriptions (${s})`, [
+            line(id, ACCOUNTS.CASH.code, card - fee, 0),
+            line(id, ACCOUNTS.PAYMENT_PROCESSING_FEES.code, fee, 0),
+            line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, card),
+          ]);
+        } else {
+          entry(state, 'SUBSCRIPTION_INVOICE', `${p.name} card payouts on hold (${s})`, [
+            line(id, ACCOUNTS.ACCOUNTS_RECEIVABLE.code, card - fee, 0),
+            line(id, ACCOUNTS.PAYMENT_PROCESSING_FEES.code, fee, 0),
+            line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, card),
+          ]);
+          company.pendingInvoices.push({ amountCents: card - fee, badDebtBp: 0, dueDay: state.day + holdDays });
+        }
       }
       if (invoice > 0) {
         entry(state, 'SUBSCRIPTION_INVOICE', `${p.name} invoices (${s})`, [
           line(id, ACCOUNTS.ACCOUNTS_RECEIVABLE.code, invoice, 0),
           line(id, ACCOUNTS.SUBSCRIPTION_REVENUE.code, 0, invoice),
         ]);
-        company.pendingInvoices.push({ amountCents: invoice, badDebtBp: pay.badDebtBp, dueDay: state.day + pay.invoiceTermDays });
+        company.pendingInvoices.push({ amountCents: invoice, badDebtBp: pay.badDebtBp, dueDay: state.day + pay.invoiceTermDays + delayDays });
       }
     }
   }

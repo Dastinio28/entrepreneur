@@ -13,7 +13,12 @@ import {
 /**
  * Typed event effects. `deltaBp` is a relative change in basis points on the target
  * (for example -1800 = -18%), except `loan_rate`, where it is an absolute change of the
- * annual loan rate in basis points. See docs/ECONOMY_RULES.md, section "Dynamic events".
+ * annual loan rate in basis points. Three targets are cash shocks (ECONOMY_RULES 22.4):
+ * `customer_loss` is a one-time share of the segment's customers lost when the event starts,
+ * `incident_cost` a one-time emergency bill of that share of each company's MRR, and
+ * `collection_delay` extra days (deltaBp / 100) before invoices are collected and `payout_hold` extra
+ * days before card payouts reach the bank.
+ * See docs/ECONOMY_RULES.md, section "Dynamic events".
  */
 export const EVENT_EFFECT_TARGETS = [
   'segment_demand',
@@ -28,6 +33,10 @@ export const EVENT_EFFECT_TARGETS = [
   'obsolescence',
   'loan_rate',
   'investor_appetite',
+  'customer_loss',
+  'incident_cost',
+  'collection_delay',
+  'payout_hold',
 ] as const;
 export type EventEffectTarget = (typeof EVENT_EFFECT_TARGETS)[number];
 
@@ -40,6 +49,8 @@ export const SEGMENT_SCOPED_EFFECT_TARGETS: readonly EventEffectTarget[] = [
   'churn',
   'hosting_cost',
   'bad_debt',
+  'customer_loss',
+  'collection_delay',
 ];
 
 export const EVENT_CATEGORIES = [
@@ -117,7 +128,7 @@ export const eventCatalogSchema = z
   .strictObject({
     schemaVersion: schemaVersionSchema,
     description: descriptionSchema,
-    events: z.array(eventTemplateSchema).min(8).max(12),
+    events: z.array(eventTemplateSchema).min(8).max(16),
   })
   .superRefine((catalog, ctx) => {
     const ids = catalog.events.map((e) => e.id);
