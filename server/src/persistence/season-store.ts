@@ -11,8 +11,9 @@
  */
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { runAiAgents } from '../ai/agent.ts';
-import { applyCommand, stepDay } from '../simulation/season/engine.ts';
+import { runSeasonHour } from '../ai/season-hour.ts';
+import type { CommandSource } from '../../../shared/constants/command-types.ts';
+import { applyCommand } from '../simulation/season/engine.ts';
 import type { CommandResult } from '../simulation/season/engine.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
 import { applyMigrations, SEASON_MIGRATIONS_DIR } from './migrate.ts';
@@ -101,16 +102,20 @@ export class SeasonStore {
     return { sequence: row.sequence, tick: row.applied_after_tick, result: row.result_json === null ? undefined : (JSON.parse(row.result_json) as CommandResult) };
   }
 
-  /** Write-ahead: records the command as accepted before it is applied. Returns its sequence. */
-  appendCommand(input: { id: string; participantId: string; payload: unknown; tick: number; nowMs: number }): number {
+  /**
+   * Write-ahead: records the command as accepted before it is applied. Returns its sequence.
+   * `source` is `human` (players) or `system` (activities the server derives from presence).
+   */
+  appendCommand(input: { id: string; participantId: string; payload: unknown; tick: number; nowMs: number; source?: CommandSource }): number {
     const type = typeof input.payload === 'object' && input.payload !== null && typeof (input.payload as { type?: unknown }).type === 'string' ? (input.payload as { type: string }).type : 'UNKNOWN';
     const sequence = this.lastSequence + 1;
     this.db.run(
       `INSERT INTO commands (sequence, id, participant_id, source, type, payload_json, applied_after_tick, status, received_at_ms)
-       VALUES (?, ?, ?, 'human', ?, ?, ?, 'accepted', ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'accepted', ?)`,
       sequence,
       input.id,
       input.participantId,
+      input.source ?? 'human',
       type,
       JSON.stringify(input.payload ?? null),
       input.tick,
@@ -149,20 +154,20 @@ export class SeasonStore {
   }
 }
 
-/** Re-applies the human commands logged after a snapshot, stepping AI and days exactly like the live loop. */
+/**
+ * Re-applies the human and system commands logged after a snapshot, stepping game hours exactly like
+ * the live loop (runSeasonHour), so the activities derived from presence replay at the same tick.
+ */
 function replayCommands(db: SqlClient, state: SeasonState, afterSequence: number): number {
-  const rows = db.all<{ participant_id: string; payload_json: string; applied_after_tick: number; status: string }>(
-    "SELECT participant_id, payload_json, applied_after_tick, status FROM commands WHERE sequence > ? AND source = 'human' ORDER BY sequence",
+  const rows = db.all<{ participant_id: string; source: CommandSource; payload_json: string; applied_after_tick: number; status: string }>(
+    "SELECT participant_id, source, payload_json, applied_after_tick, status FROM commands WHERE sequence > ? AND source IN ('human', 'system') ORDER BY sequence",
     afterSequence,
   );
   let replayed = 0;
   for (const row of rows) {
-    while (state.status === 'running' && state.day * 24 < row.applied_after_tick) {
-      runAiAgents(state);
-      stepDay(state);
-    }
+    while (state.status === 'running' && state.day * 24 + (state.hour ?? 0) < row.applied_after_tick) runSeasonHour(state);
     if (row.status !== 'accepted') continue;
-    applyCommand(state, row.participant_id, JSON.parse(row.payload_json));
+    applyCommand(state, row.participant_id, JSON.parse(row.payload_json), row.source);
     replayed += 1;
   }
   return replayed;

@@ -1,25 +1,45 @@
 /**
  * Local server entry point: `npm run server`.
- * Env: ENTREPRENEUR_PORT (default 7420), ENTREPRENEUR_MS_PER_DAY (default 5000 = a 24-month
- * season in one hour), ENTREPRENEUR_SEATS (human seats, default 3), ENTREPRENEUR_DATA (data
- * directory, default `server-data`: global.sqlite and seasons/<id>.sqlite with rotating backups),
- * ENTREPRENEUR_LEGACY_LOGIN (`1` default: the old name + secret login stays available for local
- * single-player; set `0` on a server other people can reach so only email accounts can sign in).
+ * Env:
+ * - ENTREPRENEUR_PORT (default 7420) and ENTREPRENEUR_HOST (bind address, default 127.0.0.1; the
+ *   "Host a game" script sets 0.0.0.0 so friends on the network can join);
+ * - ENTREPRENEUR_MS_PER_DAY: real ms per game day (default 300000 = 5 minutes; one game hour is one
+ *   tick of 12.5 s); ENTREPRENEUR_SEASON_DAYS: season length in game days (default 720 = 60 real hours);
+ * - ENTREPRENEUR_SEATS: human seats (default 3, at most 8); ENTREPRENEUR_REGISTRATION_DAYS: game days
+ *   humans may claim a seat before AI stand-ins take the rest (default 14);
+ * - ENTREPRENEUR_DATA: data directory (default `server-data`: global.sqlite and seasons/<id>.sqlite with
+ *   rotating backups);
+ * - ENTREPRENEUR_LEGACY_LOGIN (`1` default: the name + secret login stays available; `0` = email
+ *   accounts only);
+ * - ENTREPRENEUR_WORLD_GATES (`1` default: hiring, loans, investors, marketing, outsourcing and client
+ *   meetings must be done at their place in the city; `0` turns the location gates off).
  */
 import { join } from 'node:path';
 import { GameServer } from './networking/game-server.ts';
 
+function intEnv(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name];
+  const value = raw === undefined || raw === '' ? fallback : Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+const host = process.env.ENTREPRENEUR_HOST ?? '127.0.0.1';
 const server = new GameServer({
   dataDir: process.env.ENTREPRENEUR_DATA ?? join(import.meta.dirname, '..', '..', 'server-data'),
-  port: Number(process.env.ENTREPRENEUR_PORT ?? 7420),
-  msPerDay: Number(process.env.ENTREPRENEUR_MS_PER_DAY ?? 5000),
-  humanSeats: Number(process.env.ENTREPRENEUR_SEATS ?? 3),
+  port: intEnv('ENTREPRENEUR_PORT', 7420, 0, 65535),
+  host,
+  msPerDay: intEnv('ENTREPRENEUR_MS_PER_DAY', 300_000, 0, 86_400_000),
+  humanSeats: intEnv('ENTREPRENEUR_SEATS', 3, 1, 8),
   legacyLogin: process.env.ENTREPRENEUR_LEGACY_LOGIN !== '0',
-  seasonLengthDays: 720,
+  seasonLengthDays: intEnv('ENTREPRENEUR_SEASON_DAYS', 720, 1, 7200),
+  registrationDays: intEnv('ENTREPRENEUR_REGISTRATION_DAYS', 14, 0, 720),
+  worldGates: process.env.ENTREPRENEUR_WORLD_GATES !== '0',
 });
 for (const note of server.bootNotes) console.log(`[boot] ${note}`);
 const port = await server.start();
-console.log(`ENTREPRENEUR server on http://127.0.0.1:${port} (WebSocket /v1/ws) — ${server.season.seasonId}, day ${server.season.day}`);
+console.log(`ENTREPRENEUR server on http://${host}:${port} (WebSocket /v1/ws) — ${server.season.seasonId}, day ${server.season.day}`);
+if (host === '0.0.0.0') console.log(`Listening on every network interface: friends join with this computer's address and port ${port}.`);
 let stopping = false;
 const shutdown = () => {
   if (stopping) return;

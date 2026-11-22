@@ -19,12 +19,22 @@ export const PROTOCOL_LIMITS = {
   connectionPerSecond: 10,
   commandBurst: 5,
   commandPerSecond: 5,
+  // Round 4 (MULTIPLAYER 13-14): presence has its own bucket and does not use the connection bucket.
+  presenceBurst: 15,
+  presencePerSecond: 15,
+  chatBurst: 3,
+  chatPerSecond: 1,
+  emoteBurst: 1,
+  emotePerSecond: 1,
+  chatMaxChars: 200,
+  presenceBroadcastMs: 100,
+  presenceFullListMs: 2000,
 } as const;
 
-export const CLIENT_MESSAGE_TYPES = ['hello', 'join_season', 'command', 'ping', 'resync'] as const;
+export const CLIENT_MESSAGE_TYPES = ['hello', 'join_season', 'command', 'ping', 'resync', 'presence', 'travel', 'chat', 'emote', 'block', 'mute'] as const;
 export type ClientMessageType = (typeof CLIENT_MESSAGE_TYPES)[number];
 
-export const SERVER_MESSAGE_TYPES = ['welcome', 'season_snapshot', 'tick_update', 'command_result', 'notification', 'season_status', 'error', 'pong'] as const;
+export const SERVER_MESSAGE_TYPES = ['welcome', 'season_snapshot', 'tick_update', 'command_result', 'notification', 'season_status', 'error', 'pong', 'presence_update', 'presence_correction', 'chat_message', 'emote'] as const;
 export type ServerMessageType = (typeof SERVER_MESSAGE_TYPES)[number];
 
 /** Stable protocol error codes (append only). */
@@ -39,6 +49,9 @@ export const PROTOCOL_ERROR_CODES = [
   'INVALID_PAYLOAD',
   'SEASON_NOT_FOUND',
   'INTERNAL_ERROR',
+  // Round 4: chat and social lists.
+  'CHAT_NOT_ALLOWED',
+  'BLOCKED',
 ] as const;
 export type ProtocolErrorCode = (typeof PROTOCOL_ERROR_CODES)[number];
 
@@ -62,12 +75,45 @@ export const pingPayloadSchema = z.strictObject({ clientTime: z.int().min(0) });
 
 export const resyncPayloadSchema = z.strictObject({ seasonId: z.string().min(1).max(64) });
 
+export const PRESENCE_ANIMS = ['idle', 'walk', 'run', 'sit', 'sleep'] as const;
+export const PRESENCE_AT = ['', 'desk', 'bed'] as const;
+export const EMOTE_IDS = ['wave', 'thumbs_up', 'laugh', 'clap', 'shrug', 'angry'] as const;
+
+const coordinate = z.number().finite().min(-100_000).max(100_000);
+const participantRef = z.string().min(1).max(64);
+
+/** The player's avatar: position on the ground plane, facing, animation and the furniture it uses. */
+export const presencePayloadSchema = z.strictObject({
+  x: coordinate,
+  z: coordinate,
+  yaw: z.number().finite(),
+  anim: z.enum(PRESENCE_ANIMS),
+  at: z.enum(PRESENCE_AT).optional(),
+});
+
+export const travelPayloadSchema = z.strictObject({ standId: z.string().min(1).max(64) });
+
+export const chatPayloadSchema = z.strictObject({
+  text: z.string().min(1).max(PROTOCOL_LIMITS.chatMaxChars),
+  to: participantRef.optional(),
+});
+
+export const emotePayloadSchema = z.strictObject({ id: z.enum(EMOTE_IDS) });
+
+export const socialListPayloadSchema = z.strictObject({ participantId: participantRef, on: z.boolean() });
+
 const payloadSchemas = {
   hello: helloPayloadSchema,
   join_season: joinSeasonPayloadSchema,
   command: commandPayloadSchema,
   ping: pingPayloadSchema,
   resync: resyncPayloadSchema,
+  presence: presencePayloadSchema,
+  travel: travelPayloadSchema,
+  chat: chatPayloadSchema,
+  emote: emotePayloadSchema,
+  block: socialListPayloadSchema,
+  mute: socialListPayloadSchema,
 } as const;
 
 export interface ClientMessageMap {
@@ -76,6 +122,12 @@ export interface ClientMessageMap {
   command: z.infer<typeof commandPayloadSchema>;
   ping: z.infer<typeof pingPayloadSchema>;
   resync: z.infer<typeof resyncPayloadSchema>;
+  presence: z.infer<typeof presencePayloadSchema>;
+  travel: z.infer<typeof travelPayloadSchema>;
+  chat: z.infer<typeof chatPayloadSchema>;
+  emote: z.infer<typeof emotePayloadSchema>;
+  block: z.infer<typeof socialListPayloadSchema>;
+  mute: z.infer<typeof socialListPayloadSchema>;
 }
 
 export type ClientMessage = {

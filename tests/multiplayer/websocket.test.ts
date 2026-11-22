@@ -148,7 +148,7 @@ describe('WebSocket protocol v1', () => {
     const updates = await Promise.all(
       players.map(async (p) => {
         let last: Frame | undefined;
-        while (last === undefined || last.payload.view.day < 4) last = await p.client.next('tick_update');
+        while (last === undefined || last.payload.view === undefined || last.payload.view.day < 4) last = await p.client.next('tick_update');
         return last;
       }),
     );
@@ -167,8 +167,8 @@ describe('WebSocket protocol v1', () => {
       expect(JSON.stringify(view.rankings)).not.toMatch(/cash|salary|balance|offers|loans/i);
       for (const seg of view.market) for (const prod of seg.products) expect(Object.keys(prod).sort()).toEqual(['company', 'customers', 'name', 'priceCents']);
       const others = [0, 1, 2].filter((x) => x !== i).map((x) => `Startup ${x}`);
-      expect(JSON.stringify({ ...view, rankings: null, market: null, news: null })).not.toContain(others[0]!);
-      expect(JSON.stringify({ ...view, rankings: null, market: null, news: null })).not.toContain(others[1]!);
+      expect(JSON.stringify({ ...view, rankings: null, market: null, news: null, social: null })).not.toContain(others[0]!);
+      expect(JSON.stringify({ ...view, rankings: null, market: null, news: null, social: null })).not.toContain(others[1]!);
     }
     // Competitor rows in rankings carry public fields only.
     const row = updates[0]!.payload.view.rankings.overall[0];
@@ -260,7 +260,7 @@ describe('WebSocket protocol v1', () => {
     expect(a.status).toBe('accepted');
     expect(b).toMatchObject({ status: 'duplicate', ok: true, code: 'OK', sequence: a.sequence, appliedAfterTick: a.appliedAfterTick });
     await settle();
-    const view = client.inbox.filter((f) => f.type === 'tick_update').at(-1)!.payload.view;
+    const view = client.inbox.filter((f) => f.type === 'tick_update' && f.payload.view !== undefined).at(-1)!.payload.view;
     // Personal cash fell exactly once: 10,000 - 5,000 - 1,000 = 4,000 euros.
     expect(view.me.personalCashCents).toBe(1_000_000 - 500_000 - 100_000);
     // A duplicate of a REJECTED command returns the original refusal.

@@ -2,10 +2,12 @@
  * WebSocket gateway, protocol v1 (docs/MULTIPLAYER.md): `/v1/ws`.
  *
  * Flow: the client logs in over HTTP (`POST /login`), opens the socket and sends `hello` with the
- * session token. The server answers `welcome` then a full `season_snapshot`, pushes a `tick_update`
- * after every simulated day, and answers each `command` with exactly one `command_result`
- * (idempotent on `commandId`). Frames are JSON text, validated with the zod schemas of
- * `shared/schemas/protocol`; limits, heartbeats and "newest connection wins" follow the document.
+ * session token. The server answers `welcome` then a full `season_snapshot`, pushes a full
+ * `tick_update` after every simulated day and a light one (clock, founder, social) every game hour,
+ * and answers each `command` with exactly one `command_result` (idempotent on `commandId`). The world
+ * layer (presence, chat, emotes, block/mute, location gates) lives in world/world-gateway.ts. Frames
+ * are JSON text, validated with the zod schemas of `shared/schemas/protocol`; limits, heartbeats and
+ * "newest connection wins" follow the document.
  */
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -16,11 +18,15 @@ import { SEGMENT_IDS } from '../../../shared/constants/catalog-ids.ts';
 import { decodeClientFrame, PROTOCOL_LIMITS, PROTOCOL_VERSION } from '../../../shared/schemas/protocol/messages.ts';
 import type { ClientMessage, ProtocolErrorCode } from '../../../shared/schemas/protocol/messages.ts';
 import { latestNotificationSeq, notificationSeq, notificationsAfter } from '../simulation/season/notifications.ts';
+import { resolveMentions } from '../simulation/season/social-state.ts';
 import { wireResult } from './command-result.ts';
 import { TokenBucket } from './rate-limit.ts';
 import type { SeasonRuntime } from './season-runtime.ts';
 import type { Sessions } from './sessions.ts';
 import { buildView } from './view.ts';
+import { founderView, mentionName, socialView } from './view-world.ts';
+import { clockPayload } from './world/clock.ts';
+import { WorldGateway } from './world/world-gateway.ts';
 
 export const WS_PATH = '/v1/ws';
 export const SERVER_VERSION = '0.1.0';
@@ -67,11 +73,15 @@ export interface GatewayOptions {
   readonly now?: () => number;
   /** Overrides of the protocol timing, for tests (defaults: PROTOCOL_LIMITS). */
   readonly timing?: { readonly helloTimeoutMs?: number; readonly silenceTimeoutMs?: number; readonly sweepIntervalMs?: number };
+  /** Location gates for human seats (default false; `npm run server` turns them on). */
+  readonly worldGates?: boolean;
+  /** Presence broadcast period in ms (0 = on demand only). */
+  readonly presenceBroadcastMs?: number;
 }
 
-/** Calendar of the 30-day game month, 12 months a year. */
-export function gameDate(day: number): { year: number; month: number; day: number; hour: number } {
-  return { year: Math.floor(day / 360) + 1, month: Math.floor((day % 360) / 30) + 1, day: (day % 30) + 1, hour: 0 };
+/** Calendar of the 30-day game month, 12 months a year; `hour` is the game hour (0-23). */
+export function gameDate(day: number, hour = 0): { year: number; month: number; day: number; hour: number } {
+  return { year: Math.floor(day / 360) + 1, month: Math.floor((day % 360) / 30) + 1, day: (day % 30) + 1, hour };
 }
 
 export class WsGateway {
@@ -81,10 +91,30 @@ export class WsGateway {
   private readonly connections = new Set<Connection>();
   private readonly commandBuckets = new Map<string, TokenBucket>();
   private heartbeat: NodeJS.Timeout | undefined;
+  readonly world: WorldGateway;
 
   constructor(options: GatewayOptions) {
     this.options = options;
     this.now = options.now ?? Date.now;
+    this.world = new WorldGateway({
+      runtime: options.runtime,
+      clock: options.clock,
+      now: this.now,
+      worldGates: options.worldGates ?? false,
+      broadcastMs: options.presenceBroadcastMs ?? 0,
+      outlet: {
+        send: (pid, type, payload) => {
+          for (const c of this.connections) if (c.participantId === pid) this.send(c, type, payload);
+        },
+        error: (pid, code, message, refSeq) => {
+          for (const c of this.connections) if (c.participantId === pid) this.sendError(c, code, message, refSeq);
+        },
+        onlineIds: () => [...new Set([...this.connections].map((c) => c.participantId).filter((id): id is string => id !== undefined))],
+        refresh: (pid) => {
+          for (const c of this.connections) if (c.participantId === pid) this.sendUpdate(c);
+        },
+      },
+    });
   }
 
   /** Routes HTTP upgrade requests for `/v1/ws` to this gateway. */
@@ -99,6 +129,7 @@ export class WsGateway {
     });
     this.heartbeat = setInterval(() => this.sweepSilent(), this.options.timing?.sweepIntervalMs ?? 5_000);
     this.heartbeat.unref();
+    this.world.start();
   }
 
   /** Closes the sockets that authenticated with a token that was just revoked. */
@@ -139,7 +170,11 @@ export class WsGateway {
     if (pid === undefined) return;
     const stillOnline = [...this.connections].some((c) => c.participantId === pid);
     const participant = this.options.runtime().season.participants.find((p) => p.id === pid);
-    if (participant && !stillOnline) participant.connected = false;
+    if (participant && !stillOnline) {
+      participant.connected = false;
+      // An offline founder sleeps at home (MULTIPLAYER 13).
+      this.world.onDrop(pid);
+    }
   }
 
   private sweepSilent(): void {
@@ -171,12 +206,32 @@ export class WsGateway {
 
   private viewOf(participantId: string): unknown {
     const runtime = this.options.runtime();
-    return buildView(runtime.season, participantId, (id) => runtime.displayName(id), runtime.archivedSeasons());
+    const extras = { msPerDay: this.options.clock().msPerDay, ...this.world.socialExtras(participantId) };
+    return buildView(runtime.season, participantId, (id) => runtime.displayName(id), runtime.archivedSeasons(), extras);
   }
 
   private timing(): Record<string, unknown> {
     const runtime = this.options.runtime();
-    return { tick: runtime.season.day * 24, gameDate: gameDate(runtime.season.day), serverTimeMs: this.now() };
+    const season = runtime.season;
+    return {
+      tick: runtime.tick,
+      gameDate: gameDate(season.day, season.hour ?? 0),
+      serverTimeMs: this.now(),
+      clock: clockPayload(season, this.options.clock(), this.now()),
+    };
+  }
+
+  /** The hourly light update: clock plus the founder and social parts of the view (no `view`). */
+  private lightUpdate(participantId: string): Record<string, unknown> {
+    const runtime = this.options.runtime();
+    const name = (id: string) => runtime.displayName(id) ?? runtime.season.participants.find((p) => p.id === id)?.name ?? id;
+    const isClaimed = (id: string) => runtime.displayName(id) !== undefined;
+    return {
+      ...this.timing(),
+      light: true,
+      founder: founderView(runtime.season, participantId),
+      social: socialView(runtime.season, participantId, name, { isClaimed, ...this.world.socialExtras(participantId) }),
+    };
   }
 
   private sendSnapshot(conn: Connection): void {
@@ -202,9 +257,11 @@ export class WsGateway {
 
   /** Pushes every notification this connection has not been sent yet, oldest first. */
   private pushNotifications(conn: Connection): void {
-    const season = this.options.runtime().season;
+    const runtime = this.options.runtime();
+    const season = runtime.season;
+    const mention = mentionName(season, (id) => runtime.displayName(id) ?? season.participants.find((p) => p.id === id)?.name ?? id);
     for (const n of notificationsAfter(season, conn.participantId as string, conn.notifSeq)) {
-      this.send(conn, 'notification', { id: n.id, day: n.day, kind: n.kind, severity: n.severity, title: n.title, body: n.body });
+      this.send(conn, 'notification', { id: n.id, day: n.day, kind: n.kind, severity: n.severity, title: resolveMentions(n.title, mention), body: resolveMentions(n.body, mention) });
       conn.notifSeq = Math.max(conn.notifSeq, notificationSeq(n.id));
     }
   }
@@ -219,9 +276,19 @@ export class WsGateway {
     for (const c of this.connections) if (c.participantId !== undefined) this.sendUpdate(c);
   }
 
+  /** Every game hour that does not end a day: notifications and a light `tick_update`. */
+  broadcastHour(): void {
+    for (const c of this.connections) {
+      if (c.participantId === undefined) continue;
+      this.pushNotifications(c);
+      this.send(c, 'tick_update', this.lightUpdate(c.participantId));
+    }
+  }
+
   /** A season ended and the next one started: tell everyone, then close so clients log in again. */
   seasonRolled(endedSeasonId: string): void {
     const runtime = this.options.runtime();
+    this.world.seasonRolled();
     for (const c of [...this.connections]) {
       if (c.participantId !== undefined) {
         this.send(c, 'season_status', { seasonId: endedSeasonId, status: 'archived', reason: 'season_ended', participantCount: runtime.season.participants.length, nextSeasonId: runtime.season.seasonId });
@@ -233,6 +300,7 @@ export class WsGateway {
   /** Planned restart: error `SERVER_RESTARTING`, then close every socket. */
   async shutdown(): Promise<void> {
     if (this.heartbeat) clearInterval(this.heartbeat);
+    this.world.stop();
     for (const c of [...this.connections]) {
       this.sendError(c, 'SERVER_RESTARTING', 'The server is restarting; reconnect shortly');
       c.ws.close(CLOSE.restarting, 'SERVER_RESTARTING');
@@ -257,12 +325,14 @@ export class WsGateway {
     if (isBinary) return this.fail(conn, 'MALFORMED_MESSAGE', 'Binary frames are not accepted', CLOSE.badData);
     const raw = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
     if (raw.length > PROTOCOL_LIMITS.maxClientFrameBytes) return this.fail(conn, 'MESSAGE_TOO_LARGE', 'Frame exceeds 16 KB', CLOSE.tooLarge);
-    if (!conn.bucket.take()) {
+    const decoded = decodeClientFrame(raw.toString('utf8'));
+    // Presence samples (10-15 per second) have their own bucket in the world layer.
+    const presence = decoded.ok && decoded.message.type === 'presence' && conn.participantId !== undefined;
+    if (!presence && !conn.bucket.take()) {
       conn.abuse += 1;
       if (conn.abuse >= 20) return this.fail(conn, 'RATE_LIMITED', 'Too many messages', CLOSE.policy);
       return this.sendError(conn, 'RATE_LIMITED', 'Too many messages');
     }
-    const decoded = decodeClientFrame(raw.toString('utf8'));
     if (!decoded.ok) {
       if (decoded.code === 'UNSUPPORTED_VERSION') return this.fail(conn, decoded.code, decoded.message, CLOSE.policy);
       conn.abuse += 1;
@@ -292,6 +362,7 @@ export class WsGateway {
     const runtime = this.options.runtime();
     const participant = runtime.season.participants.find((p) => p.id === participantId);
     if (participant) participant.connected = true;
+    this.world.onHello(participantId);
     this.send(conn, 'welcome', {
       userId: participantId,
       displayName: runtime.displayName(participantId) ?? participantId,
@@ -301,6 +372,7 @@ export class WsGateway {
       catalog: { segments: SEGMENT_IDS, commandTypes: COMMAND_TYPES, limits: PROTOCOL_LIMITS },
       seasons: [{ id: runtime.season.seasonId, status: runtime.season.status }],
       participation: { seasonId: runtime.season.seasonId, participantId },
+      you: this.world.you(participantId),
     });
     this.sendSnapshot(conn);
   }
@@ -318,6 +390,17 @@ export class WsGateway {
         return this.sendSnapshot(conn);
       case 'command':
         return this.onCommand(conn, message);
+      case 'presence':
+        return this.world.onPresence(conn.participantId as string, message.payload);
+      case 'travel':
+        return this.world.onTravel(conn.participantId as string, message.payload);
+      case 'chat':
+        return this.world.onChat(conn.participantId as string, message.payload, message.seq);
+      case 'emote':
+        return this.world.onEmote(conn.participantId as string, message.payload, message.seq);
+      case 'block':
+      case 'mute':
+        return this.world.onList(conn.participantId as string, message.type, message.payload, message.seq);
     }
   }
 
@@ -331,6 +414,11 @@ export class WsGateway {
     const { commandId, type, payload } = message.payload;
     if (!bucket.take()) {
       return this.send(conn, 'command_result', { commandId, type, status: 'rejected', ok: false, code: 'RATE_LIMITED', message: 'Too many commands', error: { code: 'RATE_LIMITED', message: 'Too many commands' }, appliedAfterTick: null, sequence: null });
+    }
+    // Location and proximity gates for human seats (MULTIPLAYER 13): refused before the log, like a rate limit.
+    const refused = this.world.gate(pid, type, payload);
+    if (refused !== undefined && !refused.ok) {
+      return this.send(conn, 'command_result', { commandId, type, status: 'rejected', ok: false, code: refused.code, message: refused.message, error: { code: refused.code, message: refused.message }, appliedAfterTick: null, sequence: null });
     }
     const outcome = this.options.runtime().submitCommand(pid, commandId, { ...payload, type });
     this.send(conn, 'command_result', wireResult(outcome));

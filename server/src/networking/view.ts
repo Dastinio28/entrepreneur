@@ -15,6 +15,9 @@ import { publicRules } from '../simulation/season/public-rules.ts';
 import { companyKpis, computeRankings } from '../simulation/season/ranking.ts';
 import type { SeasonRankings } from '../simulation/season/ranking.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
+import { resolveMentions } from '../simulation/season/social-state.ts';
+import { founderView, mentionName, socialView, worldRules, worldView } from './view-world.ts';
+import type { WorldViewExtras } from './view-world.ts';
 
 interface ArchivedRow {
   readonly kind?: string;
@@ -87,6 +90,7 @@ export function buildView(
   participantId: string,
   displayName: (id: string) => string | undefined,
   archive: unknown[],
+  extras: WorldViewExtras = {},
 ): unknown {
   const me = state.participants.find((p) => p.id === participantId)!;
   const company = me.companyId ? companyById(state, me.companyId) : undefined;
@@ -153,7 +157,7 @@ export function buildView(
     endDay: state.endDay,
     status: state.status,
     me: { id: me.id, name: myName, personalCashCents: cashOf(state, me.personEntityId) },
-    rules: publicRules(),
+    rules: { ...publicRules(), world: worldRules(extras.msPerDay) },
     seats: seatStatus(state, (id) => displayName(id) !== undefined),
     company: companyView,
     market: SEGMENT_IDS.map((s) => ({
@@ -179,7 +183,10 @@ export function buildView(
     rankings: { overall, secondary },
     events: state.events.map((e) => ({ name: e.name, description: e.description, segment: e.segment, endDay: e.endDay })),
     news: state.news.slice(-12).reverse(),
-    notifications: notificationsOf(state, me.id),
+    notifications: notificationsOf(state, me.id).map((n) => ({ ...n, title: resolveMentions(n.title, mentionName(state, name)), body: resolveMentions(n.body, mentionName(state, name)) })),
+    founder: founderView(state, me.id),
+    social: socialView(state, me.id, name, { isClaimed: (id) => displayName(id) !== undefined, ...extras }),
+    world: worldView(state, me.id),
     ...(state.status === 'ended'
       ? { seasonResult: { finalRankings: overall, myRank: myRow?.rank ?? null, competitors: rankings.overall.length, endedDay: state.day } }
       : {}),

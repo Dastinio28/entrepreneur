@@ -1055,3 +1055,21 @@ cushion and a distress reflex (AI_DESIGN 6 and 8), the medium business recalibra
 Gini of market share (28.4). Modules: `seats`; changes in `events`, `monthly-close`, `ranking`, `public-rules`. The golden
 fingerprints were re-recorded on purpose. Three server files that held stray cp1252 euro bytes (shown as a replacement
 character in notification texts) were re-encoded as UTF-8.
+
+## 32. Hourly clock and founder needs (round 4, server track)
+
+- **Clock.** 1 game day = 24 ticks (game hours); live pace is 5 real minutes per day (12.5 s per hour). Everything economic still runs once per day, on the last hour (23:00 to 00:00). `state.hour` is 0-23. Daily-only runs are unchanged (golden fingerprints kept).
+- **Night.** Hours 22:00-06:00 (`data/world/founder_needs.json`, `nightStartHour` / `nightEndHour`).
+- **Needs.** Each founder has `energy`, `physical` (health), `mental`, integers 0-100. Per-hour deltas depend on the activity: sleeping (+10 energy), working (-6), gym (+8 physical), park (+7 mental), cafe (+3 energy), socialising (+4 mental), commuting, idle. Awake at night costs extra (-2 energy, -1 mental).
+- **Productivity.** Weighted need (energy 50, physical 20, mental 30) maps to a multiplier (min 20%, full at 60). The multiplier scales the founder's effective work hours (max 12 a day) and so development and sales capacity. Sleeping founders do no work.
+- **Exhaustion.** Energy under 10 for 24 hours in a row triggers a burnout: the founder rests at home for the rest of the day plus 2 days, cannot work, give commands that need presence or interact socially. `MEET_CLIENTS` costs 3 working hours of energy, once a day, and adds one sales manager of capacity for that day.
+- **Activity source.** `FOUNDER_ACTIVITY` is system-only: derived from the human's presence (bed = sleeping, desk, gym, park, cafe) or from the deterministic AI routine. Logged with source `system` so crash replay is exact.
+
+## 33. Social economy (round 4, server track)
+
+- **Relations.** Pair score -100..+100 (tiers: enemy, rival, neutral, acquaintance, friend, ally). `SOCIAL_INTERACT` talk (+2, +3 cafe, +4 plaza), compliment (+5), insult (-10, target mental -3), each with a cooldown. Public reputation 0-100 per founder.
+- **Friendship and rivalry.** Friend request (score at least 20) accepted sets the score to 50. `DECLARE_RIVALRY` caps the score at -30 and costs reputation; `MAKE_PEACE` / `RESPOND_PEACE` resets to 0 and ends price wars.
+- **Partnership** (friends only): co-marketing (shared budget) or referral (15% share), 7-90 days, 3 active per company.
+- **Founder loan** (friends only): 500-50,000 EUR, rate up to 30%, 30-360 days, from the company or from the founder's personal account; accepted loans post balanced journal entries on both sides, monthly installments, default hurts reputation and relation.
+- **Hostile actions** (rivals only), each with a counter: **poach** an employee (recruiter fee, resolves in 24 h, defended by `RETENTION_BONUS`); **smear campaign** (daily awareness loss for 7 days, reduced by `PR_RESPONSE`); **price war** (30 days, churn and price sensitivity on one segment; answered by a price war or by peace).
+- **AI founders** follow a deterministic daily routine (home, work, gym, park, cafe) and a sparing social AI; they appear as NPCs in the presence list.

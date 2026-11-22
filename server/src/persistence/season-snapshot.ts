@@ -82,7 +82,7 @@ function appendJournal(db: SqlClient, state: SeasonState): void {
 /** Writes snapshot + journal + projections in one transaction, then prunes old snapshots. */
 export function writeSnapshot(db: SqlClient, state: SeasonState, lastCommandSequence: number, nowMs: number): void {
   const json = stateToJson(state);
-  const tick = state.day * 24;
+  const tick = state.day * 24 + (state.hour ?? 0);
   db.transaction(() => {
     appendJournal(db, state);
     db.run(

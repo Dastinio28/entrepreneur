@@ -348,3 +348,23 @@ notification push and dedupe, snapshot after being offline, season result and hi
 `tests/simulation/hiring-offers.test.ts`, `notifications-rankings.test.ts`, `payroll-arrears.test.ts`,
 `tests/persistence/offers-notifications-persistence.test.ts`, `client/tests/unit/test_net_api_client.gd`.
 
+
+## 13. World protocol (round 4, server track)
+
+All frames keep the `{v, type, seq, payload}` envelope. New client messages:
+
+| type | payload |
+|---|---|
+| `presence` | `{x, z, yaw, anim: idle\|walk\|run\|sit\|sleep, at?: ''\|desk\|bed}` (max 15/s, speed-checked) |
+| `travel` | `{standId}` (taxi; must stand near a stand) |
+| `chat` | `{text (max 200), to?: participantId}` (3 burst, 1/s; local within 20 m, `to` = private, friends/acquaintances only) |
+| `emote` | `{id: wave\|thumbs_up\|laugh\|clap\|shrug\|angry}` (1/s) |
+| `block` / `mute` | `{participantId, on}` |
+
+New server messages: `presence_update` `{serverTimeMs, clock, full, players[{id, name, kind, homeSlot, company?, x, z, yaw, anim, district, activity, online}]}` (every 100 ms; AI founders included as NPCs), `presence_correction` `{x, z, reason}`, `chat_message` `{id, from, fromName, text, sentAtMs, scope: local\|private, to?}`, `emote` `{from, id}`. New error codes: `CHAT_NOT_ALLOWED`, `BLOCKED`.
+
+Social and economic actions use the existing `command` message (see ECONOMY_RULES 33): `SOCIAL_INTERACT`, `SEND_FRIEND_REQUEST`, `RESPOND_FRIEND_REQUEST`, `DECLARE_RIVALRY`, `MAKE_PEACE`, `RESPOND_PEACE`, `PROPOSE_PARTNERSHIP`, `RESPOND_PARTNERSHIP`, `END_PARTNERSHIP`, `OFFER_FOUNDER_LOAN`, `RESPOND_FOUNDER_LOAN`, `POACH_EMPLOYEE`, `RETENTION_BONUS`, `SMEAR_CAMPAIGN`, `PR_RESPONSE`, `DECLARE_PRICE_WAR`, `MEET_CLIENTS`. Block and mute lists are persisted (`social_lists`, global migration 4).
+
+## 14. Hourly updates and clock
+
+Every game hour the server sends a light `tick_update` `{tick, gameDate, serverTimeMs, clock, light: true, founder, social}` without `view`; the last hour of a day sends the full one with `view`. `clock` is `{msPerDay, msPerTick, day, hour, minute, isNight, startedAtMs}`; the client interpolates `gameHours = (serverNow - startedAtMs) / msPerTick` to drive day and night. `season_snapshot.season` also carries `startedAtMs` and `msPerTick`. The `view` gains `founder` (energy, physical, mental, activity, placeId, productivityBp, isNight, ...), `social` (reputation, relations, partnerships, founderLoans, hostile, blocked, muted, feed) and `world` (places and gated commands). Human seats run location-gated commands only at their place when `worldGates` is on (`ENTREPRENEUR_WORLD_GATES`, default on for `npm run server`).

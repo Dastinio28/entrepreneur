@@ -2,8 +2,8 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runAiAgents } from '../../server/src/ai/agent.ts';
-import { applyCommand, createSeason, stepDay } from '../../server/src/simulation/season/engine.ts';
+import { runSeasonHour } from '../../server/src/ai/season-hour.ts';
+import { applyCommand, createSeason } from '../../server/src/simulation/season/engine.ts';
 import { entriesOf } from '../../server/src/simulation/finance/ledger.ts';
 import { backupPath, recoverSeason, SeasonStore } from '../../server/src/persistence/season-store.ts';
 import { openDatabase } from '../../server/src/persistence/sql-client.ts';
@@ -33,8 +33,7 @@ function fingerprint(s: SeasonState): string {
 }
 
 function day(s: SeasonState): void {
-  runAiAgents(s);
-  stepDay(s);
+  for (let h = 0; h < 24; h++) runSeasonHour(s); // the live loop
 }
 
 describe('season SQLite store', () => {

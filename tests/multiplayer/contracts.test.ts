@@ -107,7 +107,7 @@ describe('notifications over the wire', () => {
     expect(pushes.filter((p) => p.kind === 'hire_accepted')).toHaveLength(1);
     const push = pushes.find((p) => p.kind === 'hire_accepted');
     expect(Object.keys(push).sort()).toEqual(['body', 'day', 'id', 'kind', 'severity', 'title']);
-    const lastUpdate = client.inbox.filter((f) => f.type === 'tick_update').at(-1)!.payload.view;
+    const lastUpdate = client.inbox.filter((f) => f.type === 'tick_update' && f.payload.view !== undefined).at(-1)!.payload.view;
     expect(lastUpdate.notifications.map((n: any) => n.id)).toContain(push.id);
     // The push comes before the update that already lists it, so a client can dedupe by id.
     const order = client.inbox.map((f) => f.type);
@@ -149,7 +149,7 @@ describe('season result and history', () => {
     client.inbox.length = 0;
     env.server.advanceDays(40);
     await settle();
-    const updates = client.inbox.filter((f) => f.type === 'tick_update').map((f) => f.payload.view);
+    const updates = client.inbox.filter((f) => f.type === 'tick_update' && f.payload.view !== undefined).map((f) => f.payload.view);
     const last = updates.at(-1);
     expect(last.status).toBe('ended');
     expect(last.seasonResult).toMatchObject({ myRank: expect.any(Number), competitors: expect.any(Number), endedDay: 40 });

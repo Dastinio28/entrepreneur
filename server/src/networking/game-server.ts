@@ -25,6 +25,7 @@ import { wireResult } from './command-result.ts';
 import { Sessions } from './sessions.ts';
 import { SERVER_VERSION, WsGateway } from './ws-gateway.ts';
 import { buildView } from './view.ts';
+import { PROTOCOL_LIMITS } from '../../../shared/schemas/protocol/messages.ts';
 
 export interface GameServerOptions {
   readonly dataDir: string;
@@ -48,6 +49,15 @@ export interface GameServerOptions {
   readonly protocolTiming?: { readonly helloTimeoutMs?: number; readonly silenceTimeoutMs?: number; readonly sweepIntervalMs?: number };
   /** @deprecated Old name of `snapshotEveryDays`; kept so existing callers keep working. */
   readonly autosaveEveryDays?: number;
+  /**
+   * Location gates for human seats (contract 3.3): gated commands must be given at their place.
+   * Default false so the HTTP/WS tests stay valid; `npm run server` reads ENTREPRENEUR_WORLD_GATES (default on).
+   */
+  readonly worldGates?: boolean;
+  /** Registration window in game days for new seasons (ENTREPRENEUR_REGISTRATION_DAYS; default 14). */
+  readonly registrationDays?: number;
+  /** Presence broadcast period in ms; default 100 with a real clock, 0 (on demand) with the manual clock. */
+  readonly presenceBroadcastMs?: number;
 }
 
 const MAX_BODY = 16 * 1024;
@@ -93,16 +103,20 @@ export class GameServer {
       humanSeats: options.humanSeats,
       seasonLengthDays: options.seasonLengthDays,
       snapshotEveryDays: options.snapshotEveryDays ?? options.autosaveEveryDays ?? 1,
+      ...(options.registrationDays === undefined ? {} : { registrationDays: options.registrationDays }),
     };
     this.runtime = new SeasonRuntime(runtimeOptions, {
       onStep: () => this.gateway.broadcastStep(),
+      onHour: () => this.gateway.broadcastHour(),
+      beforeHour: () => this.gateway.world.reconcileAll(),
       onSeasonRolled: (ended) => {
         this.sessions.clear();
         this.clockOriginMs = Date.now();
         this.gateway.seasonRolled(ended);
       },
     });
-    this.clockOriginMs = Date.now() - this.runtime.season.day * options.msPerDay;
+    // Epoch ms of game day 0 hour 0, so clients can interpolate the clock (contract 3.1).
+    this.clockOriginMs = Date.now() - this.runtime.tick * (options.msPerDay / 24);
     this.auth = new AuthService(this.runtime.global.db, options.now);
     this.auth.purge();
     this.sessions = new Sessions(() => this.runtime, options.now, this.auth);
@@ -110,6 +124,8 @@ export class GameServer {
       runtime: () => this.runtime,
       sessions: this.sessions,
       clock: () => ({ msPerDay: options.msPerDay, startedAtMs: this.clockOriginMs }),
+      worldGates: options.worldGates ?? false,
+      presenceBroadcastMs: options.presenceBroadcastMs ?? (options.msPerDay > 0 ? PROTOCOL_LIMITS.presenceBroadcastMs : 0),
       ...(options.protocolTiming === undefined ? {} : { timing: options.protocolTiming }),
     });
   }
@@ -125,6 +141,11 @@ export class GameServer {
 
   advanceDays(days: number): void {
     this.runtime.advanceDays(days);
+  }
+
+  /** Advances the clock by game hours (tests; the live server ticks one hour every msPerDay / 24). */
+  advanceHours(hours: number): void {
+    for (let i = 0; i < hours; i++) this.runtime.advanceHour();
   }
 
   login(name: unknown, secret: unknown): ReturnType<Sessions['login']> {
@@ -145,7 +166,7 @@ export class GameServer {
     });
     this.gateway.attach(this.http);
     await new Promise<void>((resolve) => this.http!.listen(this.options.port, this.options.host ?? '127.0.0.1', 4096, resolve));
-    if (this.options.msPerDay > 0) this.timer = setInterval(() => this.advanceDays(1), this.options.msPerDay);
+    if (this.options.msPerDay > 0) this.timer = setInterval(() => this.runtime.advanceHour(), this.options.msPerDay / 24);
     const address = this.http.address();
     return typeof address === 'object' && address !== null ? address.port : this.options.port;
   }
@@ -251,9 +272,16 @@ export class GameServer {
     if (participantId === undefined) return this.send(res, 401, { ok: false, code: 'UNAUTHORIZED', message: 'Log in first' });
     const deprecated = { deprecation: 'true', link: '</v1/ws>; rel="successor-version"' };
     if (req.method === 'GET' && url.pathname === '/state') {
-      return this.send(res, 200, buildView(this.season, participantId, (id) => this.displayName(id), this.archivedSeasons()), deprecated);
+      const extras = { msPerDay: this.options.msPerDay, ...this.gateway.world.socialExtras(participantId) };
+      return this.send(res, 200, buildView(this.season, participantId, (id) => this.displayName(id), this.archivedSeasons(), extras), deprecated);
     }
     if (req.method === 'POST' && url.pathname === '/command') {
+      // Gated the same way as WebSocket commands: without presence the founder is not at any place.
+      const b = asRecord(body);
+      const refused = this.gateway.world.gate(participantId, typeof b.type === 'string' ? b.type : '', b);
+      if (refused !== undefined && !refused.ok) {
+        return this.send(res, 422, { ok: false, type: b.type, status: 'rejected', code: refused.code, message: refused.message, error: { code: refused.code, message: refused.message } }, deprecated);
+      }
       const outcome = this.runtime.submitCommand(participantId, undefined, body);
       return this.send(res, outcome.result.ok ? 200 : 422, wireResult(outcome), deprecated);
     }
