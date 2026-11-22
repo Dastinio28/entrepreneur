@@ -280,9 +280,9 @@ Alpha: Litestream replicates each SQLite file to object storage continuously. Al
 
 - **Authoritative server.** The client sends commands only. State changes happen only through the pipeline.
 - **Validation.** Every inbound frame is size-checked and parsed with a zod schema; every command passes schema, authorization (the actor owns the target) and business validation.
-- **Authentication.** Email and password; argon2id (`node:crypto`) with per-user salt; opaque 256-bit session tokens, stored only as SHA-256 hashes; tokens expire and can be revoked on logout.
+- **Authentication.** Email and password; argon2id (`node:crypto`, 19 MiB, 2 passes, per-user 16-byte salt); opaque 256-bit session tokens, stored only as SHA-256 hashes; tokens expire after 30 days without use (sliding) and are revoked on logout. **Status: implemented in round 3** (`server/src/auth/`, tables `users`, `sessions`, `account_seats`; endpoints and parameters in MULTIPLAYER.md section 3.3). A legacy name + secret login remains for local single-player behind `ENTREPRENEUR_LEGACY_LOGIN` (default on, off on a shared server). Open: email verification and password reset (need a mail service), per-IP limits behind a proxy.
 - **Transport.** TLS terminated by Caddy on a real domain (wss). Plain ws is for local development only.
-- **Rate limits.** Per-connection and per-account limits on messages, commands and auth attempts, with penalties and disconnection on abuse (numbers in MULTIPLAYER.md).
+- **Rate limits.** Per-connection token buckets on messages and commands, per-IP and per-account limits on auth attempts (account lock after 5 wrong passwords), with disconnection on abuse (numbers in MULTIPLAYER.md). Implemented.
 - **Secrets.** Read from environment or a local untracked file; never committed; never logged.
 - **Admin tooling.** Command-line tools run on the host, not exposed over the network: create, start and end seasons, inspect state, revoke sessions, restore backups.
 - **Audit trail.** The command log records every accepted command with actor, source, tick and sequence; rejected commands are logged with code for abuse detection.

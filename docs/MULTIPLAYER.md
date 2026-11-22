@@ -31,7 +31,7 @@ sequenceDiagram
 - **Transport:** WebSocket (`ws`), JSON text frames only. Binary frames are rejected. Production uses `wss` through Caddy on a real domain; plain `ws` is for local development.
 - **Envelope (protocol v1):** every frame is `{ "v": 1, "type": string, "seq": integer, "payload": object }`. `seq` is a per-connection, per-direction counter starting at 1; the server uses it to detect gaps and reordering. A message with an unsupported `v` gets an `error` with code `UNSUPPORTED_VERSION` and the connection is closed.
 - **Size limits:** client frames up to 16 KB; server frames up to 1 MB (snapshots must stay well below it).
-- **Rate limits (defaults):** 30 messages per second burst, 10 per second sustained, per connection; commands 5 per second per participant; auth endpoints 10 attempts per minute per IP and 5 failed logins per account per 15 minutes. Exceeding a limit returns `RATE_LIMITED`; repeated abuse closes the connection.
+- **Rate limits (defaults):** 30 messages per second burst, 10 per second sustained, per connection; commands 5 per second per participant; auth endpoints 30 sign-in attempts per 10 minutes and 10 sign-ups per hour per IP address, and 5 wrong passwords in a row lock an account for 15 minutes (`TOO_MANY_ATTEMPTS`, HTTP 429 with `Retry-After`). Exceeding a limit returns `RATE_LIMITED`; repeated abuse closes the connection.
 - **Heartbeats:** the client sends `ping` every 15 s; the server answers `pong` with the server time. The server closes a connection silent for 45 s.
 - **Handshake and authentication:** register or log in over HTTPS, receive a session token, then send `hello` as the first WebSocket message. Messages before a valid `hello` are rejected and the connection closed after a short timeout. Details in section 3.
 - **Validation:** every payload is checked with a zod schema from `shared/schemas/protocol/`. Unknown types, extra fields and malformed JSON produce `error` with code `MALFORMED_MESSAGE` and never reach the simulation.
@@ -43,12 +43,23 @@ sequenceDiagram
 
 | Method and path | Purpose | Request body | Response |
 |---|---|---|---|
-| `POST /v1/auth/register` | Create an account | `{ email, password, displayName }` | `201 { userId, sessionToken, expiresAt }` |
-| `POST /v1/auth/login` | Start a session | `{ email, password }` | `200 { userId, sessionToken, expiresAt }` |
-| `POST /v1/auth/logout` | Revoke the current session | header `Authorization: Bearer <token>` | `204` |
-| `GET /v1/health` | Liveness and version | none | `200 { status: "ok", serverVersion, protocol: 1 }` |
+| `POST /v1/auth/register` | Create an account and sign in | `{ email, password, displayName }` | `200 { ok, token, displayName, expiresAt, userId, participantId }` (`sessionToken` repeats `token`) |
+| `POST /v1/auth/login` | Start a session | `{ email, password }` | same body as register |
+| `POST /v1/auth/logout` | Revoke the current session and close its sockets | header `Authorization: Bearer <token>` | `204` (idempotent) |
+| `GET /v1/auth/session` | Is this token still valid? | header `Authorization: Bearer <token>` | `200 { ok, userId, displayName, expiresAt }` or `401` |
+| `GET /v1/health` | Liveness, version, sign-in options | none | `200 { ok, status: "ok", serverVersion, protocol: 1, auth: { accounts, legacyLogin } }` |
+| `POST /login` | **Legacy** local login `{ name, secret }`, see 3.3 | `{ name, secret }` | `200 { ok, token, participantId }` |
 
-Errors use `{ "error": { "code": string, "message": string } }`. Login failures return the same code whether the email or the password is wrong. Passwords are never logged.
+Errors use `{ ok: false, code, message, error: { code, message } }` (the nested `error` repeats the pair). Login failures return the same `INVALID_CREDENTIALS` (401) whether the email or the password is wrong, and cost the same time (a throw-away argon2id verification runs for an unknown email). Passwords are never logged or returned.
+
+### 3.3 Accounts, sessions and the legacy login
+
+- **Registration:** the email is trimmed and lower-cased (max 254 characters); the password has 10 to 128 characters; the display name 2 to 24 letters, digits, space, `.`, `_` or `-`. A second sign-up with the same email gets `EMAIL_TAKEN` (409). The seat name shown in rankings is the display name; two accounts with the same display name get ` 2`, ` 3` suffixes.
+- **Password hashing:** argon2id from `node:crypto` (`crypto.argon2Sync`), memory 19 456 KiB (19 MiB), 2 passes, parallelism 1, 32-byte tag, 16-byte random salt per password (about 30 ms per hash). The stored string is `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<tag>` (base64url), so the parameters can be raised later: a login with a weaker stored hash rehashes it. Verification is constant time (`timingSafeEqual`); a tampered hash asking for absurd memory never matches.
+- **Session tokens:** 32 random bytes (256 bits, base64url), returned once. Only the SHA-256 hash is stored (`sessions.token_hash`). They expire 30 days after last use (sliding: a token used more than 10 minutes after its last use is renewed for another 30 days), die on logout, and expired or long-revoked rows are purged at start-up. The token goes into the WebSocket `hello` as `sessionToken` and into `Authorization: Bearer` for the HTTP fallback.
+- **Seats:** an account holds one seat per season (`account_seats`, global database). The seat is claimed on first sign-in (a full season answers `SEASON_FULL`, 403, and drops the new token), and claimed again, lazily, when the same token is used after a season rolled over, so a 30-day token survives seasons. The participant record carries `accountId` (the user id) so season history can follow the account instead of the display name.
+- **Throttling:** per IP address (30 sign-in attempts per 10 minutes, 10 sign-ups per hour, in memory; behind a proxy the proxy's address is seen, so put the limit in the proxy too) and per account (5 wrong passwords in a row lock it for 15 minutes; stored, so a restart does not reset it; unknown emails are locked the same way so a lock never reveals whether an account exists). WebSocket connections keep their own token buckets (section 2).
+- **Legacy local login:** `POST /login { name, secret }` (a name plus a secret kept on the player's PC) still works so `npm run server` and the game run without registering. It is controlled by `ENTREPRENEUR_LEGACY_LOGIN` (default on; `0` answers `403 LEGACY_LOGIN_DISABLED`) and advertised by `/v1/health` (`auth.legacyLogin`), which makes the client show or hide "Play offline (local)". **Turn it off on any server other people can reach.** Legacy tokens stay in memory and die with a restart or a season roll; account tokens do not.
 
 ### 3.2 WebSocket `/v1/ws`
 
@@ -216,6 +227,23 @@ Godot's `JSON.parse` returns every number as `float`. Rules for the client:
 | Time sync | Offset estimation with simulated latency; interpolated clock never runs ahead of confirmed ticks |
 | Godot client | Decoding of every message fixture, `int()` casts of money and ticks, string ids, serialization of commands without decimals |
 
+## Implementation status (2026-11-22, build round 3, auth track)
+
+**Accounts are implemented** (`server/src/auth/`, migration `0003_accounts.sql`): register, login, logout, session
+check, argon2id, hashed 256-bit tokens with 30-day sliding expiry, per-IP and per-account throttling, per-season seats
+(section 3.3). The WebSocket `hello` takes an account token exactly like a legacy one; logging out closes the sockets
+of that token (close 4401). The old name + secret login stays behind `ENTREPRENEUR_LEGACY_LOGIN`.
+Client: `ApiClient.register()`, `login_with_password()`, `logout()`, `login_offline()`, signal
+`auth_changed(signed_in, display_name, error)`; the token lives in `user://session.cfg` (`SessionStore`, bound to the
+server address, never the password) and is resumed at start-up; a reconnect reuses the token (an account session does not
+sign in again), and close 4401 (expired, revoked, or no seat) returns to the sign-in screen. The sign-in card
+(`docs/screenshots/login.png`) has "Sign in" and "Create account" tabs and, when the server allows it, "Play offline (local)".
+Tests: `tests/auth/` (passwords, lockout, expiry, hello with/without token, flag, restart, season roll),
+`client/tests/unit/test_net_accounts.gd`, `test_ui_login.gd`, and `npm run net:smoke` (register, restart, sign out, sign in).
+**Not done:** email verification and password reset (no mail server), changing the password or display name, a
+"sign out" entry in the in-game menu (the client track wires `ApiClient.logout()`), and season history keyed by account
+in `view.ts` (the `accountId` field is set; the economy track reads it).
+
 ## Implementation status (2026-11-22, build round 1)
 
 Server: `server/src/networking/` (`npm run server`, port 7420, 127.0.0.1 only). Codecs and limits:
@@ -231,7 +259,7 @@ Server: `server/src/networking/` (`npm run server`, port 7420, 127.0.0.1 only). 
   extra fields and malformed JSON never reach the simulation.
 - `hello` must come first (10 s timeout, close 4401). Sign-in is still the local seat login
   `POST /login {name, secret}`; its token goes into `hello`. Tokens live in memory, so after a server restart the
-  client signs in again before reconnecting. Email accounts, argon2id and `/v1/auth/*` are Phase 6.
+  client signs in again before reconnecting. Email accounts (argon2id, `/v1/auth/*`) arrived in round 3, see the status section at the top.
 - `welcome` is followed by a full `season_snapshot`. After every simulated day each connected seat gets a
   `tick_update`, and the sender of a command gets one right after it. **Deviation from section 4:** snapshot and
   update carry the whole participant view (`view`, the object `buildView` has always produced) plus `tick`,
@@ -253,7 +281,7 @@ Server: `server/src/networking/` (`npm run server`, port 7420, 127.0.0.1 only). 
   (SQLite, a snapshot every game day, replay of the command log) are described in ARCHITECTURE.md section 7.
 
 **Not implemented yet:** `resume` (a fresh snapshot is always sent), the season lifecycle before
-`running` (`scheduled`, `open`), `/v1/auth/*`, per-IP auth throttling, time-sync interpolation in the client, and
+`running` (`scheduled`, `open`), time-sync interpolation in the client, and
 catch-up of ticks missed during downtime (the clock resumes from the recovered day).
 
 **Tests:** `tests/multiplayer/websocket.test.ts` (3 clients, visibility, malformed and oversized frames, duplicate ids,

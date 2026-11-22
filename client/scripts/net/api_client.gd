@@ -4,11 +4,17 @@ extends Node
 ## The client only sends commands and displays the view the server pushes; it never computes
 ## money, customers or rankings itself.
 ##
-## Connection: `login()` signs in over HTTP (`POST /login`) to get a session token, then opens
-## `/v1/ws` and sends `hello`. The server pushes a full view after every simulated day and after
-## each command. If the link drops (or the server restarts) the client signs in again and reconnects
-## with a backoff of 1 s doubling up to 30 s; commands that had no result yet are resent with the
-## same command id, which the server treats as idempotent.
+## Two ways in:
+## - Account: `register()` / `login_with_password()` (`POST /v1/auth/register|login`) return an opaque
+##   session token, kept in `user://session.cfg` (never the password). The next launch resumes it, and
+##   `logout()` revokes it. Signals: `auth_changed`.
+## - Local/legacy: `login(player_name)` signs in over HTTP (`POST /login`, name + a secret kept on this
+##   PC) for single-player on a local server, when the server allows it (`legacy_login_allowed`).
+## Either way the token goes into the WebSocket `hello` on `/v1/ws`. The server pushes a full view after
+## every simulated day and after each command. If the link drops (or the server restarts) the client
+## reconnects with a backoff of 1 s doubling up to 30 s (a local login signs in again first; an account
+## session reuses its token); commands that had no result yet are resent with the same command id, which
+## the server treats as idempotent.
 
 signal state_updated(state: Dictionary)
 signal connection_changed(online: bool, message: String)
@@ -16,14 +22,29 @@ signal connection_changed(online: bool, message: String)
 signal command_finished(result: Dictionary)
 ## One new notification (from the push or from a view); never emitted twice for the same id.
 signal notification_received(notification: Dictionary)
+## An account sign-in / sign-out outcome. `error` is empty on success, otherwise the text to show.
+signal auth_changed(signed_in: bool, display_name: String, error: String)
+## Answer of `refresh_server_info()`: whether the server answered and allows the local name login.
+signal server_info_updated(reachable: bool, legacy_login: bool)
 
 const DEFAULT_PROFILE_PATH: String = "user://profile.cfg"
+const DEFAULT_SESSION_PATH: String = "user://session.cfg"
 const CLIENT_VERSION: String = "0.1.0"
 ## A view can be large (rankings, archive): well above the 64 KiB default of WebSocketPeer.
 const BUFFER_BYTES: int = 2 * 1024 * 1024
 
+## The running client (set while it is in the tree), so the sign-in panel can find it.
+static var current: ApiClient
+
 ## Where the player name and secret are kept; tests point it somewhere else.
 var profile_path: String = DEFAULT_PROFILE_PATH
+## Where the account session token is kept (see SessionStore); tests point it somewhere else.
+var session_path: String = DEFAULT_SESSION_PATH
+## True while an email-account session is the way in (signed in, reconnecting or resuming).
+var account_mode: bool = false
+var account_name: String = ""
+## Whether the server accepts the local name + secret login (learned from /v1/health).
+var legacy_login_allowed: bool = true
 var base_url: String = "http://127.0.0.1:7420"
 var token: String = ""
 ## The participant's view of the season, as pushed by the server.
@@ -44,6 +65,7 @@ var _backoff: float = NetProtocol.BACKOFF_MIN
 var _reconnect_in: float = -1.0
 var _stopped: bool = true
 var _announced_online: bool = false
+var _auth_announced: bool = false
 var _ping_in: float = NetProtocol.PING_SECONDS
 var _silent_for: float = 0.0
 var _pending: Dictionary = {} # commandId -> command Dictionary, waiting for its result
@@ -52,11 +74,18 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	current = self
 	_rng.randomize()
 	_load_profile()
 	var env_url: String = OS.get_environment("ENTREPRENEUR_SERVER")
 	if env_url != "":
 		base_url = env_url
+	resume_session()
+
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
 
 
 ## Name and secret are kept on this PC so the player reconnects to the same company.
@@ -74,7 +103,24 @@ func player_name() -> String:
 	return _player_name
 
 
+## Local single-player sign-in with a founder name (the secret stays on this PC). Ignored while an
+## account session is active: the account wins, use `login_offline()` to leave it on purpose.
 func login(player_name_value: String) -> void:
+	if account_mode and not _stopped:
+		return
+	_login_legacy(player_name_value)
+
+
+## "Play offline (local)": leaves any account session (without revoking it) and signs in by name.
+func login_offline(player_name_value: String) -> void:
+	account_mode = false
+	account_name = ""
+	token = ""
+	_login_legacy(player_name_value)
+
+
+func _login_legacy(player_name_value: String) -> void:
+	account_mode = false
 	_player_name = player_name_value.strip_edges()
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value("player", "name", _player_name)
@@ -96,9 +142,113 @@ func send_command(command: Dictionary) -> void:
 	_send_command_frame(command_id, command)
 
 
-# ------------------------------------------------------------------ sign-in (HTTP)
+# ------------------------------------------------------------------ accounts (HTTP)
+func register(email: String, password: String, display_name: String) -> void:
+	_account_request("/v1/auth/register", {"email": email.strip_edges(), "password": password, "displayName": display_name.strip_edges()})
+
+
+func login_with_password(email: String, password: String) -> void:
+	_account_request("/v1/auth/login", {"email": email.strip_edges(), "password": password})
+
+
+## Revokes the session on the server, forgets the stored token and returns to the sign-in screen.
+func logout() -> void:
+	var old_token: String = token if account_mode else ""
+	_stopped = true
+	_close_socket()
+	_pending_fail_if_stopped()
+	account_mode = false
+	account_name = ""
+	_auth_announced = false
+	token = ""
+	state = {}
+	SessionStore.clear(session_path)
+	if old_token != "":
+		_http_json("/v1/auth/logout", HTTPClient.METHOD_POST, {}, old_token, func(_code: int, _data: Variant, _reachable: bool) -> void: pass)
+	auth_changed.emit(false, "", "")
+	_set_online(false, "Signed out")
+
+
+## Reuses the stored account session (called at start-up). False when there is none for this server.
+func resume_session() -> bool:
+	var saved: Dictionary = SessionStore.load_for(session_path, base_url, int(Time.get_unix_time_from_system() * 1000.0))
+	if saved.is_empty():
+		return false
+	token = str(saved["token"])
+	account_name = str(saved["display_name"])
+	_player_name = account_name
+	account_mode = true
+	_auth_announced = false
+	_stopped = false
+	_backoff = NetProtocol.BACKOFF_MIN
+	_open_socket()
+	return true
+
+
+## Asks the server whether the local name login is allowed (the sign-in panel hides "Play offline" otherwise).
+func refresh_server_info() -> void:
+	_http_json("/v1/health", HTTPClient.METHOD_GET, {}, "", func(code: int, data: Variant, reachable: bool) -> void:
+		if reachable and code == 200 and data is Dictionary:
+			var auth: Variant = data.get("auth")
+			legacy_login_allowed = not (auth is Dictionary) or bool(auth.get("legacyLogin", true))
+		server_info_updated.emit(reachable and code == 200, legacy_login_allowed))
+
+
+func _account_request(path: String, body: Dictionary) -> void:
+	_stopped = true
+	_close_socket()
+	_http_json(path, HTTPClient.METHOD_POST, body, "", func(code: int, data: Variant, reachable: bool) -> void:
+		if not reachable:
+			auth_changed.emit(false, "", NetProtocol.AUTH_STATUS_UNREACHABLE)
+		elif data is Dictionary and code == 200:
+			_begin_account_session(data)
+		elif data is Dictionary:
+			auth_changed.emit(false, "", NetProtocol.auth_error_text(data))
+		else:
+			auth_changed.emit(false, "", "Unexpected answer from the server (HTTP %d)" % code))
+
+
+func _begin_account_session(data: Dictionary) -> void:
+	token = str(data.get("token", ""))
+	account_name = str(data.get("displayName", ""))
+	_player_name = account_name
+	account_mode = true
+	_auth_announced = false
+	SessionStore.save(session_path, base_url, token, account_name, int(data.get("expiresAt", 0)))
+	_stopped = false
+	_backoff = NetProtocol.BACKOFF_MIN
+	_open_socket()
+
+
+## One JSON request; `done(http_code, parsed_body_or_null, server_reachable)`.
+func _http_json(path: String, method: int, body: Dictionary, bearer: String, done: Callable) -> void:
+	if not is_inside_tree():
+		done.call(0, null, false)
+		return
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = 8.0
+	add_child(req)
+	req.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, raw: PackedByteArray) -> void:
+		req.queue_free()
+		var reachable: bool = result == HTTPRequest.RESULT_SUCCESS
+		var data: Variant = JSON.parse_string(raw.get_string_from_utf8()) if reachable and raw.size() > 0 else null
+		done.call(code, data, reachable)
+	)
+	var headers: PackedStringArray = PackedStringArray(["Content-Type: application/json"])
+	if bearer != "":
+		headers.append("Authorization: Bearer " + bearer)
+	var err: Error = req.request(base_url + path, headers, method, "" if method == HTTPClient.METHOD_GET else JSON.stringify(body))
+	if err != OK:
+		req.queue_free()
+		done.call(0, null, false)
+
+
+# ------------------------------------------------------------------ sign-in (HTTP, local login)
 func _sign_in() -> void:
-	if _player_name == "":
+	if account_mode:
+		_open_socket() # the stored token is reused; the server answers 4401 when it is no longer valid
+		return
+	if _player_name == "" or not is_inside_tree():
 		return
 	var req: HTTPRequest = HTTPRequest.new()
 	req.timeout = 5.0
@@ -195,6 +345,9 @@ func _on_frame(frame: Dictionary) -> void:
 	match str(frame["type"]):
 		"welcome":
 			_backoff = NetProtocol.BACKOFF_MIN
+			if account_mode and not _auth_announced:
+				_auth_announced = true
+				auth_changed.emit(true, account_name, "")
 			_set_online(true, "Connected as %s" % _player_name if not _announced_online else "Reconnected")
 			_announced_online = true
 			for command_id: String in _pending: # resend: the server answers duplicates with the stored result
@@ -240,6 +393,15 @@ func _on_closed(code: int) -> void:
 	_pending_fail_if_stopped()
 	if _stopped:
 		_set_online(false, "Disconnected")
+		return
+	if code == NetProtocol.CLOSE_NOT_AUTHENTICATED and account_mode:
+		# The token expired, was revoked, or the season has no free seat for this account.
+		_stopped = true
+		account_mode = false
+		token = ""
+		SessionStore.clear(session_path)
+		auth_changed.emit(false, "", "Your session has ended — sign in again.")
+		_set_online(false, "Signed out")
 		return
 	if code == NetProtocol.CLOSE_REPLACED:
 		_stopped = true
