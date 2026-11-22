@@ -97,6 +97,8 @@ export interface Company {
   founderStakeBp: number;
   offers: FinancingOffer[];
   loans: Loan[];
+  /** Monthly outsourced development budget in cents (paid daily); absent in older saves = 0. */
+  outsourcedMonthlyCents?: number;
 }
 
 /** Amortizing bank loan: equal principal each month plus interest on the outstanding balance. */

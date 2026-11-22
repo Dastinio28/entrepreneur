@@ -49,6 +49,7 @@ export function buildView(
       founderStakeBp: company.founderStakeBp,
       offers: company.offers,
       loans: company.loans,
+      outsourcedMonthlyCents: company.outsourcedMonthlyCents ?? 0,
       investors: investorArchetypes().map((a) => ({ id: a.id, name: a.displayName, amountMinCents: a.amountMinCents, amountMaxCents: a.amountMaxCents })),
       products: state.products
         .filter((p) => p.companyId === id && p.status !== 'retired')

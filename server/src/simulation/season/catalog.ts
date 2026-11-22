@@ -77,6 +77,10 @@ export interface ProductRules {
   readonly minPriceCents: number;
   readonly maxPriceCents: number;
   readonly qualityCurve: readonly { readonly developmentPoints: number; readonly qualityPoints: number }[];
+  readonly outsourcedDevelopment: {
+    readonly tiers: readonly { readonly upToMonthlyBudgetCents: number | null; readonly centsPerPoint: number }[];
+    readonly maxMonthlyBudgetCents: number;
+  };
 }
 
 export interface EventData {

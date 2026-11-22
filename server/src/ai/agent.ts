@@ -142,6 +142,16 @@ function manageFinancing(state: SeasonState, p: Participant, profile: AiProfileD
 }
 
 /** One AI review: called by the season runner once a day; each agent acts every 7 days. */
+/** Innovators buy extra development from an agency while their runway allows it; everyone cuts it when cash runs short. */
+function manageOutsourcing(state: SeasonState, p: Participant, profile: AiProfileData, company: Company, log: AiDecisionLog[]): void {
+  const current = company.outsourcedMonthlyCents ?? 0;
+  const runway = runwayMonths(state, company);
+  let target = current;
+  if (runway < profile.minRunwayMonths) target = 0;
+  else if (profile.id === 'innovator' && runwayMonths(state, company, 300_000 - current) >= profile.minRunwayMonths + 3) target = 300_000;
+  if (target !== current) submit(state, p, { type: 'SET_OUTSOURCED_DEV_BUDGET', monthlyBudgetCents: target }, log);
+}
+
 export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDecisionLog[] {
   state.participants.forEach((p, index) => {
     if (p.kind !== 'ai' || p.aiProfileId === null) return;
@@ -175,6 +185,7 @@ export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDe
     manageMarketing(state, p, profile, company, log);
     manageTeam(state, p, profile, company, log);
     manageFinancing(state, p, profile, company, log);
+    manageOutsourcing(state, p, profile, company, log);
   });
   return log;
 }

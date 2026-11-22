@@ -215,6 +215,12 @@ func _product_view(s: Dictionary) -> void:
 			var launch: Button = _button("Launch product", func() -> void: api.send_command({"type": "LAUNCH_PRODUCT", "productId": pid}))
 			launch.disabled = int(p.get("quality", 0)) < 150
 			_content.add_child(_row([launch, _label("Needs quality 150. Development is done by you and your developers every day.", 14, MUTED)]))
+	if products.size() > 0:
+		_content.add_child(_title("Outsourced development"))
+		var outsourced: SpinBox = _euros_spin(0, 20_000, int(company.get("outsourcedMonthlyCents", 0)) / 100)
+		_content.add_child(_row([_label("Agency budget (€ / month)", 15, TEXT), outsourced, _button("Set budget", func() -> void:
+			api.send_command({"type": "SET_OUTSOURCED_DEV_BUDGET", "monthlyBudgetCents": int(outsourced.value) * 100}))]))
+		_content.add_child(_label("Paid daily from company cash: €30 per development point up to €3,000 a month, €45 above. Skipped on days the company cannot pay.", 14, MUTED))
 	if products.size() < 3:
 		_content.add_child(_title("New SaaS product"))
 		var name_edit: LineEdit = LineEdit.new()

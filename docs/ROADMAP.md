@@ -12,7 +12,7 @@ never a pile of untested code. A phase is done only when its "Done when" list is
 |---|---|---|
 | 0 — Foundation | Environment, stack decision, docs, structure, economic data models, toolchain | **Done** (2026-11-21) |
 | 1 — 3D prototype | Character, camera, home office, street block, interaction, desk computer shell | **Playable v1** (2026-11-22): office + street, founder, computer UI on live server; animations, settings menu, FPS capture pending |
-| 2 — Economic prototype | Season simulation core, company → product → customers → revenue/expenses, dashboard | **v1 done** (2026-11-22): day-step engine, ledger postings, dashboard in the computer; outsourcing and financing pending |
+| 2 — Economic prototype | Season simulation core, company → product → customers → revenue/expenses, dashboard | **v1 done** (2026-11-22): day-step engine, ledger postings, dashboard in the computer; financing and outsourcing done |
 | 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **v1 done** (2026-11-22) over HTTP/JSON polling, tested with 3 clients, reconnection and restart |
 | 4 — AI competitors | Five AI profiles playing through the same command pipeline | **v1 done** (2026-11-22): rule-based, deterministic, constraint-tested |
 | 5 — Seasonal competition | Season lifecycle, registration, human/AI fill, rankings, archive, history | **v1 done** (2026-11-22): 8 seats, rankings + 5 secondary, archive, automatic new season |
@@ -171,9 +171,10 @@ Decided by default (night of 22/11), all reversible:
 - Accounts v1: a display name plus a client-generated secret (hashed on the server) reserves a
   human seat for the season; human seats are fixed when the season is created (default 3) and AI
   fills the other 5.
-- Not simulated yet (commands refused as unknown, no fake UI): outsourced development, financing
-  (investors, loans), salary changes. Events that depend on financing never trigger.
+- Financing (equity offers, dilution, bank loans), outsourced development (`SET_OUTSOURCED_DEV_BUDGET`,
+  tiered €30/€45 per point, paid daily in cash, skipped when unaffordable), multiplayer load test and the
+  Windows export are done (2026-11-22).
+- Not simulated yet (commands refused as unknown, no fake UI): salary changes.
 
-Next steps: animations and settings menu (Phase 1), financing and outsourcing (Phase 2),
-balancing pass with `npm run sim`, SQLite persistence, load and security tests, Windows export
-(export templates 4.7.2 from the official GitHub release).
+Next steps: animations and settings menu (Phase 1), balancing pass with `npm run sim`, SQLite
+persistence, security tests.

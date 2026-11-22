@@ -97,7 +97,7 @@ export function monthlyBurnOf(state: SeasonState, company: Company): number {
   let hosting = 0;
   for (const p of productsOf(state, company))
     for (const s of SEGMENT_IDS) hosting += p.customers[s] * segmentData(s).hostingCostPerCustomerMonthlyCents;
-  return monthlyPayrollOf(company) + company.employees.length * SOFTWARE_TOOLS_PER_EMPLOYEE_CENTS + marketing + hosting;
+  return monthlyPayrollOf(company) + company.employees.length * SOFTWARE_TOOLS_PER_EMPLOYEE_CENTS + marketing + hosting + outsourcedDaily(company.outsourcedMonthlyCents ?? 0).cents * DAYS_PER_MONTH;
 }
 
 /** Productivity in bp (ECONOMY_RULES 16.2): skill × experience × motivation. */
@@ -233,7 +233,8 @@ export type Command =
   | { type: 'REQUEST_FINANCING'; archetypeId: string; amountCents: number }
   | { type: 'ACCEPT_OFFER'; offerId: string }
   | { type: 'DECLINE_OFFER'; offerId: string }
-  | { type: 'REQUEST_LOAN'; amountCents: number };
+  | { type: 'REQUEST_LOAN'; amountCents: number }
+  | { type: 'SET_OUTSOURCED_DEV_BUDGET'; monthlyBudgetCents: number };
 
 export type CommandResult = { ok: true; id?: string } | { ok: false; code: string; message: string };
 
@@ -282,6 +283,9 @@ export function parseCommand(raw: unknown): Command | CommandResult {
     case 'REQUEST_LOAN':
       if (!isInt(c.amountCents)) return fail('INVALID', 'amountCents required');
       return { type: 'REQUEST_LOAN', amountCents: c.amountCents };
+    case 'SET_OUTSOURCED_DEV_BUDGET':
+      if (!isInt(c.monthlyBudgetCents)) return fail('INVALID', 'monthlyBudgetCents required');
+      return { type: 'SET_OUTSOURCED_DEV_BUDGET', monthlyBudgetCents: c.monthlyBudgetCents };
     case 'ACCEPT_OFFER':
     case 'DECLINE_OFFER':
       if (typeof c.offerId !== 'string') return fail('INVALID', 'offerId required');
@@ -403,6 +407,12 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
       p.marketingDailyCents = cmd.dailyBudgetCents;
       return { ok: true };
     }
+    case 'SET_OUTSOURCED_DEV_BUDGET': {
+      const max = catalog().product.outsourcedDevelopment.maxMonthlyBudgetCents;
+      if (cmd.monthlyBudgetCents < 0 || cmd.monthlyBudgetCents > max) return fail('BUDGET_RANGE', `Outsourcing budget must be between €0 and €${max / 100} per month`);
+      company.outsourcedMonthlyCents = cmd.monthlyBudgetCents;
+      return { ok: true };
+    }
     case 'HIRE_CANDIDATE': {
       const candidate = state.candidates.find((c) => c.id === cmd.candidateId);
       if (candidate === undefined) return fail('UNKNOWN_CANDIDATE', 'Candidate no longer available');
@@ -498,10 +508,34 @@ function marketingEfficiencyBp(state: SeasonState, company: Company): number {
   return boost + modifierBp(state, 'marketing_efficiency', null);
 }
 
+/** Daily outsourced spend (cents) and the milli-points it buys at marginal tier prices (ECONOMY_RULES). */
+export function outsourcedDaily(monthlyBudgetCents: number): { cents: number; milli: number } {
+  if (monthlyBudgetCents <= 0) return { cents: 0, milli: 0 };
+  const cents = Math.floor(monthlyBudgetCents / DAYS_PER_MONTH);
+  let milli = 0;
+  let floor = 0;
+  for (const t of catalog().product.outsourcedDevelopment.tiers) {
+    const capDaily = t.upToMonthlyBudgetCents === null ? cents : Math.floor(t.upToMonthlyBudgetCents / DAYS_PER_MONTH);
+    const inTier = Math.max(0, Math.min(cents, capDaily) - floor);
+    milli += Math.floor((inTier * 1000) / t.centsPerPoint);
+    floor = Math.max(floor, capDaily);
+    if (floor >= cents) break;
+  }
+  return { cents, milli };
+}
+
 function developProducts(state: SeasonState, company: Company): void {
   const live = productsOf(state, company);
   if (live.length === 0) return;
   let output = FOUNDER_DEV_MILLI_PER_DAY;
+  const out = outsourcedDaily(company.outsourcedMonthlyCents ?? 0);
+  if (out.cents > 0 && cashOf(state, company.id) >= out.cents) {
+    entry(state, 'OUTSOURCED_DEVELOPMENT', 'Outsourced development', [
+      line(company.id, ACCOUNTS.OUTSOURCED_DEVELOPMENT.code, out.cents, 0),
+      line(company.id, ACCOUNTS.CASH.code, 0, out.cents),
+    ]);
+    output += out.milli;
+  }
   for (const e of company.employees) if (e.role === 'developer') output += Math.floor((DEV_BASE_MILLI_PER_DAY * productivityBp(e)) / 10000);
   const share = Math.floor(output / live.length);
   const obsBp = catalog().product.obsolescenceMonthlyBp * (10000 + modifierBp(state, 'obsolescence', null));
