@@ -176,3 +176,8 @@ Each review writes a decision log entry: `{participantId, tick, reviewKind (dail
 | Batch seasons for balance | Many AI-only seasons across seeds and presets (`test` preset): distribution of outcomes per profile, bankruptcy rates, MRR at month 24 against calibration targets in ECONOMY_RULES.md |
 | Fairness metrics | No profile wins or goes bankrupt far outside the target band; rank variance per seat position; at least one cash crunch per season in most runs; an inactive company decays |
 | Data validation | Every `data/ai_profiles/*.json` parses with its zod schema; weights sum to 10,000 |
+
+
+## Balancing note (decided by default, night of 22/11)
+
+The Strategic Entrepreneur used to open on the least crowded segment alone, which put it on small businesses at €49 with no team and about 20 customers after two years. It now opens on freelancers plus the most attractive other segment that does not require a sales team, priced at the market. Over seeds demo, a and b it ends with about 830 customers instead of about 20, mid-table rather than last. Innovators also buy outsourced development (€3,000 a month) while their runway allows it.

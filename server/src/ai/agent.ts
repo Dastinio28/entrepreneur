@@ -18,7 +18,7 @@ import {
 import type { Command, CommandResult } from '../simulation/season/engine.ts';
 import type { Company, Participant, Product, SeasonState } from '../simulation/season/state.ts';
 
-/** Segments each profile starts in. The strategic entrepreneur picks the least crowded one. */
+/** Segments each profile starts in. The strategic entrepreneur adds the least crowded one to freelancers. */
 const START_SEGMENTS: Record<string, SegmentId[]> = {
   growth_hacker: ['freelancers', 'small_business'],
   financial_manager: ['freelancers'],
@@ -39,10 +39,11 @@ function submit(state: SeasonState, p: Participant, command: Command, log: AiDec
   return result;
 }
 
-function leastCrowdedSegment(state: SeasonState): SegmentId {
+function leastCrowdedSegment(state: SeasonState, exclude?: SegmentId): SegmentId {
   let best: SegmentId = 'freelancers';
   let bestScore = -Infinity;
   for (const s of SEGMENT_IDS) {
+    if (s === exclude) continue;
     if (segmentData(s).sales.requirement === 'required') continue; // needs a sales team first
     const rivals = state.products.filter((p) => p.status !== 'retired' && p.segments.includes(s)).length;
     const score = segmentData(s).potentialCustomers * segmentData(s).referencePriceCents / (1 + rivals);
@@ -165,7 +166,10 @@ export function runAiAgents(state: SeasonState, log: AiDecisionLog[] = []): AiDe
     if (company === undefined || company.status !== 'active') return;
     const products = productsOf(state, company);
     if (products.length === 0) {
-      const segments = START_SEGMENTS[profile.id] ?? [leastCrowdedSegment(state)];
+      // The strategic entrepreneur secures the self-serve freelancer base and adds the most attractive
+      // other segment it can sell to without a sales team (balancing pass, night of 22/11).
+      const extra = leastCrowdedSegment(state, 'freelancers');
+      const segments = START_SEGMENTS[profile.id] ?? (extra === 'freelancers' ? ['freelancers'] : ['freelancers', extra]);
       const seg = segmentData(segments[0]!);
       submit(state, p, {
         type: 'CREATE_PRODUCT',
