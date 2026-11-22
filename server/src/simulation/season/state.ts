@@ -4,6 +4,7 @@
  */
 import type { AiProfileId, RoleId, SegmentId } from '../../../../shared/constants/catalog-ids.ts';
 import { SEGMENT_IDS } from '../../../../shared/constants/catalog-ids.ts';
+import type { NotificationKind, NotificationSeverity } from '../../../../shared/models/notification.ts';
 import type { Ledger } from '../finance/ledger.ts';
 import type { RngState } from '../random/prng.ts';
 
@@ -80,6 +81,34 @@ export interface MonthlySnapshot {
 
 export type CompanyStatus = 'active' | 'bankrupt';
 
+export type HireOfferStatus = 'pending' | 'accepted' | 'rejected' | 'withdrawn' | 'expired';
+
+/** A salary offer from one company to one candidate; resolved at the daily tick on `resolvesDay`. */
+export interface HireOffer {
+  readonly id: string;
+  readonly companyId: string;
+  readonly candidateId: string;
+  readonly candidateName: string;
+  readonly role: RoleId;
+  readonly salaryCents: number;
+  status: HireOfferStatus;
+  readonly createdDay: number;
+  readonly resolvesDay: number;
+  /** Day the offer left `pending`; null while pending. */
+  resolvedDay: number | null;
+}
+
+/** A notification stored for one human participant (the view strips `participantId`). */
+export interface StoredNotification {
+  readonly id: string;
+  readonly participantId: string;
+  readonly day: number;
+  readonly kind: NotificationKind;
+  readonly severity: NotificationSeverity;
+  readonly title: string;
+  readonly body: string;
+}
+
 export interface Company {
   readonly id: string;
   readonly ownerId: string;
@@ -99,6 +128,8 @@ export interface Company {
   loans: Loan[];
   /** Monthly outsourced development budget in cents (paid daily); absent in older saves = 0. */
   outsourcedMonthlyCents?: number;
+  /** Day each alert kind last fired, so warnings repeat at most once per cooldown; absent in older saves. */
+  alertDays?: Record<string, number>;
 }
 
 /** Amortizing bank loan: equal principal each month plus interest on the outstanding balance. */
@@ -178,6 +209,10 @@ export interface SeasonState {
   /** Event id → first day it may trigger again. */
   eventCooldowns: Record<string, number>;
   news: NewsItem[];
+  /** Hiring offers of every company (humans and AI); resolved offers are pruned after 30 days. Absent in older saves. */
+  hireOffers: HireOffer[];
+  /** Notifications of the human participants, oldest first, capped per participant. Absent in older saves. */
+  notifications: StoredNotification[];
 }
 
 export const DAYS_PER_MONTH = 30;

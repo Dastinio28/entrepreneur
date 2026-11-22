@@ -11,6 +11,8 @@ export type Command =
   | { type: 'LAUNCH_PRODUCT'; productId: string }
   | { type: 'SET_MARKETING_BUDGET'; productId: string; dailyBudgetCents: number }
   | { type: 'HIRE_CANDIDATE'; candidateId: string }
+  | { type: 'MAKE_HIRE_OFFER'; candidateId: string; salaryCents: number }
+  | { type: 'WITHDRAW_HIRE_OFFER'; offerId: string }
   | { type: 'FIRE_EMPLOYEE'; employeeId: string }
   | { type: 'REQUEST_FINANCING'; archetypeId: string; amountCents: number }
   | { type: 'ACCEPT_OFFER'; offerId: string }
@@ -19,7 +21,8 @@ export type Command =
   | { type: 'SET_OUTSOURCED_DEV_BUDGET'; monthlyBudgetCents: number }
   | { type: 'SET_EMPLOYEE_SALARY'; employeeId: string; salaryCents: number };
 
-export type CommandResult = { ok: true; id?: string } | { ok: false; code: string; message: string };
+/** `id` is the id of the product, employee, offer or loan the command created or affected; `message` is human wording. */
+export type CommandResult = { ok: true; id?: string; message?: string } | { ok: false; code: string; message: string };
 
 export function fail(code: string, message: string): CommandResult {
   return { ok: false, code, message };

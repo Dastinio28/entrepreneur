@@ -24,7 +24,7 @@ export const PROTOCOL_LIMITS = {
 export const CLIENT_MESSAGE_TYPES = ['hello', 'join_season', 'command', 'ping', 'resync'] as const;
 export type ClientMessageType = (typeof CLIENT_MESSAGE_TYPES)[number];
 
-export const SERVER_MESSAGE_TYPES = ['welcome', 'season_snapshot', 'tick_update', 'command_result', 'season_status', 'error', 'pong'] as const;
+export const SERVER_MESSAGE_TYPES = ['welcome', 'season_snapshot', 'tick_update', 'command_result', 'notification', 'season_status', 'error', 'pong'] as const;
 export type ServerMessageType = (typeof SERVER_MESSAGE_TYPES)[number];
 
 /** Stable protocol error codes (append only). */

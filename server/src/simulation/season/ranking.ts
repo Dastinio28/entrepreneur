@@ -21,8 +21,12 @@ export interface CompanyKpis {
   readonly customers: number;
   readonly netAssetsCents: number;
   readonly valuationCents: number;
-  readonly growthBp: number;
-  readonly operatingMarginBp: number;
+  /** Annualised MRR growth over a sliding window of completed months; null until the data supports it. */
+  readonly growthBp: number | null;
+  /** 6-month MRR growth with a degenerate fallback: used by valuation and investor checks only, never shown. */
+  readonly momentumBp: number;
+  /** Operating margin over the last completed months; null until enough revenue and months exist. */
+  readonly operatingMarginBp: number | null;
   readonly marketShareBp: number;
   readonly runwayMonths: number;
   readonly churnBp: number;
@@ -37,13 +41,58 @@ export interface RankingRow extends CompanyKpis {
   readonly score: number;
 }
 
+export type SecondaryKey = 'highest_growth' | 'highest_profitability' | 'largest_market_share' | 'best_innovation' | 'best_financial_management';
+
+export interface SecondaryEntry {
+  readonly participantId: string;
+  readonly companyName: string;
+  /** Raw metric, or null when the company is below the data threshold ("n/a"). */
+  readonly value: number | null;
+  /** Human readable, unit included ("+34.2%/yr", "12.5%", "412 pts", "n/a"). */
+  readonly display: string;
+  readonly unit: string;
+}
+
 export interface SeasonRankings {
   readonly day: number;
   readonly overall: readonly RankingRow[];
-  readonly secondary: Readonly<Record<'highest_growth' | 'highest_profitability' | 'largest_market_share' | 'best_innovation' | 'best_financial_management', readonly { companyName: string; value: number }[]>>;
+  readonly secondary: Readonly<Record<SecondaryKey, readonly SecondaryEntry[]>>;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** Completed months needed before growth and margin are shown (below this they read "n/a"). */
+export const MIN_MONTHS_FOR_GROWTH = 4;
+export const MIN_MONTHS_FOR_MARGIN = 3;
+/** Sliding windows of completed months. */
+export const GROWTH_WINDOW_MONTHS = 6;
+export const MARGIN_WINDOW_MONTHS = 6;
+/** MRR floor of the growth window start (€500) and revenue floor of the margin window (€1,000). */
+export const MIN_MRR_FOR_GROWTH_CENTS = 50_000;
+export const MIN_REVENUE_FOR_MARGIN_CENTS = 100_000;
+const MAX_ANNUAL_GROWTH_BP = 50_000;
+
+/** Annualised growth between two completed months, or null when the window is too short or too small. */
+export function windowedGrowthBp(company: Company): number | null {
+  const h = company.history;
+  const months = Math.min(GROWTH_WINDOW_MONTHS, h.length - 1);
+  if (months < MIN_MONTHS_FOR_GROWTH - 1) return null;
+  const past = h[h.length - 1 - months]!;
+  const now = h[h.length - 1]!;
+  if (past.mrrCents < MIN_MRR_FOR_GROWTH_CENTS) return null;
+  const annual = Math.pow(now.mrrCents / past.mrrCents, 12 / months) - 1;
+  return clamp(Math.round(annual * 10000), -10000, MAX_ANNUAL_GROWTH_BP);
+}
+
+/** Operating margin over the last completed months, or null when there is too little data. */
+export function windowedMarginBp(company: Company): number | null {
+  const window = company.history.slice(-MARGIN_WINDOW_MONTHS);
+  if (window.length < MIN_MONTHS_FOR_MARGIN) return null;
+  const revenue = window.reduce((n, s) => n + s.revenueCents, 0);
+  if (revenue < MIN_REVENUE_FOR_MARGIN_CENTS) return null;
+  const opProfit = window.reduce((n, s) => n + s.operatingProfitCents, 0);
+  return clamp(Math.round((opProfit * 10000) / revenue), -20000, 10000);
+}
 
 export function companyKpis(state: SeasonState, company: Company): CompanyKpis {
   const owner = state.participants.find((p) => p.id === company.ownerId)!;
@@ -58,11 +107,10 @@ export function companyKpis(state: SeasonState, company: Company): CompanyKpis {
   const mrr = company.status === 'active' ? mrrOf(state, company) : 0;
   const h = company.history;
   const past = h.length >= 7 ? h[h.length - 7]! : h[0];
-  const growthBp = past && past.mrrCents >= 50_000 ? Math.round(((mrr - past.mrrCents) * 10000) / past.mrrCents) : mrr > 0 ? 10000 : 0;
+  const momentumBp = past && past.mrrCents >= 50_000 ? Math.round(((mrr - past.mrrCents) * 10000) / past.mrrCents) : mrr > 0 ? 10000 : 0;
+  const growthBp = windowedGrowthBp(company);
   const window = h.slice(-6);
-  const revenue = window.reduce((n, s) => n + s.revenueCents, 0);
-  const opProfit = window.reduce((n, s) => n + s.operatingProfitCents, 0);
-  const operatingMarginBp = revenue >= 100_000 ? clamp(Math.round((opProfit * 10000) / revenue), -20000, 10000) : -10000;
+  const operatingMarginBp = windowedMarginBp(company);
   const customersStart = window.length > 0 ? window.reduce((n, s) => n + s.customers, 0) / window.length : 0;
   const churned = window.reduce((n, s) => n + s.churnedCustomers, 0);
   const churnBp = customersStart > 0 ? Math.round((churned * 10000) / (customersStart * Math.max(1, window.length))) : 0;
@@ -71,7 +119,7 @@ export function companyKpis(state: SeasonState, company: Company): CompanyKpis {
   const marketShareBp = marketMrr > 0 ? Math.round((mrr * 10000) / marketMrr) : 0;
   const burn = monthlyBurnOf(state, company) - mrr;
   const runwayMonths = burn <= 0 ? 99 : clamp(cashOf(state, id) / burn, 0, 99);
-  const growthTerm = clamp(growthBp / 5, -1000, 5000);
+  const growthTerm = clamp(momentumBp / 5, -1000, 5000);
   const churnTerm = clamp((300 - churnBp) * 5, -2000, 1500);
   const multipleMilli = clamp(3000 + growthTerm + churnTerm, 1000, 12000);
   const valuation = company.status === 'active' ? Math.max(0, netAssets + Math.round((mrr * 12 * multipleMilli) / 1000)) : 0;
@@ -90,6 +138,7 @@ export function companyKpis(state: SeasonState, company: Company): CompanyKpis {
     netAssetsCents: netAssets,
     valuationCents: valuation,
     growthBp,
+    momentumBp,
     operatingMarginBp,
     marketShareBp,
     runwayMonths: Math.round(runwayMonths * 10) / 10,
@@ -104,11 +153,12 @@ export function companyKpis(state: SeasonState, company: Company): CompanyKpis {
 /** Overall score 0â€“1000 with the weights of shared/rules/ranking.json. */
 function score(k: CompanyKpis, maxValuation: number): number {
   const valuation = maxValuation > 0 ? (k.founderStakeValueCents * 1000) / maxValuation : 0;
-  const profitability = clamp(((k.operatingMarginBp + 5000) * 1000) / 8000, 0, 1000);
-  const growth = clamp(((k.growthBp + 2000) * 1000) / 22000, 0, 1000);
+  const margin = k.operatingMarginBp ?? -10000;
+  const profitability = clamp(((margin + 5000) * 1000) / 8000, 0, 1000);
+  const growth = clamp((((k.growthBp ?? 0) + 2000) * 1000) / 52000, 0, 1000);
   const share = k.marketShareBp / 10;
   const stability = 0.4 * clamp((k.runwayMonths * 1000) / 12, 0, 1000) + 0.3 * (k.payrollReliabilityBp / 10) + 0.3 * (k.netAssetsCents >= 0 ? 1000 : 300);
-  const sustainability = 0.5 * clamp(1000 - k.churnBp / 5, 0, 1000) + 0.5 * (k.operatingMarginBp >= 0 ? 1000 : clamp(1000 + k.operatingMarginBp / 10, 0, 1000));
+  const sustainability = 0.5 * clamp(1000 - k.churnBp / 5, 0, 1000) + 0.5 * (margin >= 0 ? 1000 : clamp(1000 + margin / 10, 0, 1000));
   return Math.round(0.3 * valuation + 0.2 * profitability + 0.15 * growth + 0.15 * share + 0.1 * stability + 0.1 * sustainability);
 }
 
@@ -124,20 +174,25 @@ export function computeRankings(state: SeasonState): SeasonRankings {
       a.participantId.localeCompare(b.participantId),
   );
   const overall = rows.map((r, i) => ({ ...r, rank: i + 1 }));
-  const top = (metric: (k: CompanyKpis) => number) =>
-    [...kpis]
+  const financialScore = (k: CompanyKpis) => Math.round(k.payrollReliabilityBp / 10 + clamp(k.runwayMonths, 0, 24) * 20 + (k.netAssetsCents >= 0 ? 200 : 0));
+  const hasHistory = (k: CompanyKpis) => state.companies.find((c) => c.id === k.companyId)!.history.length > 0;
+  const hasLiveProduct = (k: CompanyKpis) => state.products.some((p) => p.companyId === k.companyId && p.status === 'live');
+  const top = (metric: (k: CompanyKpis) => number | null, show: (v: number) => string, unit: string): SecondaryEntry[] =>
+    kpis
       .filter((k) => k.status === 'active')
-      .sort((a, b) => metric(b) - metric(a) || a.companyId.localeCompare(b.companyId))
-      .map((k) => ({ companyName: k.companyName, value: metric(k) }));
+      .map((k) => ({ k, v: metric(k) }))
+      .sort((a, b) => Number(a.v === null) - Number(b.v === null) || (b.v ?? 0) - (a.v ?? 0) || a.k.companyId.localeCompare(b.k.companyId))
+      .map(({ k, v }) => ({ participantId: k.participantId, companyName: k.companyName, value: v, display: v === null ? 'n/a' : show(v), unit }));
+  const signed = (bp: number, suffix: string) => `${bp >= 0 ? '+' : '-'}${(Math.abs(bp) / 100).toFixed(1)}%${suffix}`;
   return {
     day: state.day,
     overall,
     secondary: {
-      highest_growth: top((k) => k.growthBp),
-      highest_profitability: top((k) => k.operatingMarginBp),
-      largest_market_share: top((k) => k.marketShareBp),
-      best_innovation: top((k) => k.innovation),
-      best_financial_management: top((k) => Math.round(k.payrollReliabilityBp / 10 + clamp(k.runwayMonths, 0, 24) * 20 + (k.netAssetsCents >= 0 ? 200 : 0))),
+      highest_growth: top((k) => k.growthBp, (v) => signed(v, '/yr'), '%/yr'),
+      highest_profitability: top((k) => k.operatingMarginBp, (v) => signed(v, ''), '%'),
+      largest_market_share: top((k) => (k.mrrCents > 0 ? k.marketShareBp : null), (v) => `${(v / 100).toFixed(1)}%`, '%'),
+      best_innovation: top((k) => (hasLiveProduct(k) ? k.innovation : null), (v) => `${v} pts`, 'pts'),
+      best_financial_management: top((k) => (hasHistory(k) ? financialScore(k) : null), (v) => `${v} pts`, 'pts'),
     },
   };
 }

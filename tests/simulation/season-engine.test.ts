@@ -106,8 +106,10 @@ describe('a human founder playing the core loop', () => {
     applyCommand(s, 'h1', { type: 'CREATE_COMPANY', name: 'Acme Cloud', contributionCents: 900_000 });
     const dev = s.candidates.filter((c) => c.role === 'developer').sort((a, b) => a.askingSalaryCents - b.askingSalaryCents)[0]!;
     expect(applyCommand(s, 'h1', { type: 'HIRE_CANDIDATE', candidateId: dev.id }).ok).toBe(true);
+    for (let i = 0; i < 3; i++) stepDay(s); // the candidate answers after three days
+    expect(s.companies[0]!.employees).toHaveLength(1);
     expect(s.candidates.some((c) => c.id === dev.id)).toBe(false);
-    for (let i = 0; i < 30; i++) stepDay(s);
+    for (let i = 0; i < 27; i++) stepDay(s);
     const id = s.companies[0]!.id;
     expect(balanceOf(s.ledger, id, ACCOUNTS.SALARIES.code)).toBe(dev.askingSalaryCents);
     expect(balanceOf(s.ledger, id, ACCOUNTS.EMPLOYER_PAYROLL_COSTS.code)).toBe(Math.round(dev.askingSalaryCents * 0.3));
@@ -141,7 +143,7 @@ describe('full AI season', () => {
     for (const c of s.companies) expect(trialBalance(s.ledger, c.id).isBalanced).toBe(true);
     expect(s.companies).toHaveLength(8);
     expect(log.filter((l) => l.command.type === 'LAUNCH_PRODUCT' && l.result.ok).length).toBeGreaterThanOrEqual(8);
-    expect(log.some((l) => l.command.type === 'HIRE_CANDIDATE' && l.result.ok)).toBe(true);
+    expect(log.some((l) => l.command.type === 'MAKE_HIRE_OFFER' && l.result.ok)).toBe(true);
     // Market share is computed by the simulation and sums to 100% across active companies.
     const shares = computeRankings(s).overall.reduce((n, r) => n + r.marketShareBp, 0);
     expect(Math.abs(shares - 10000)).toBeLessThanOrEqual(10);

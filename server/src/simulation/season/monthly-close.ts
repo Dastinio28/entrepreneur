@@ -10,6 +10,7 @@ import { incomeStatement } from '../finance/statements.ts';
 import { segmentData } from './catalog.ts';
 import { modifierBp } from './events.ts';
 import { entry, line, tickOf } from './helpers.ts';
+import { notifyCompany } from './notifications.ts';
 import { cashOf, customersOf, mrrOf, productsOf } from './queries.ts';
 import { CARD_FEE_BP, EMPLOYER_COSTS_BP, SOFTWARE_TOOLS_PER_EMPLOYEE_CENTS } from './rules.ts';
 import type { Company, SeasonState } from './state.ts';
@@ -93,6 +94,12 @@ export function monthlyClose(state: SeasonState, company: Company): void {
       company.payrollOverdueSinceDay ??= state.day;
       for (const e of company.employees) e.motivation = Math.max(0, e.motivation - 25);
       state.news.push({ day: state.day, text: `${company.name} could not pay its staff this month.` });
+      notifyCompany(state, company, {
+        kind: 'payroll_missed',
+        severity: 'critical',
+        title: 'Payroll missed',
+        body: `${company.name} could not pay this month's salaries (€${Math.round(owed / 100).toLocaleString('en-GB')} owed). Motivation dropped; bankruptcy follows if payroll stays overdue.`,
+      });
     }
   }
 
@@ -104,6 +111,7 @@ export function monthlyClose(state: SeasonState, company: Company): void {
       payrollOnTime = false;
       company.payrollOverdueSinceDay ??= state.day; // a missed instalment starts the same 60-day clock
       state.news.push({ day: state.day, text: `${company.name} missed a loan instalment.` });
+      notifyCompany(state, company, { kind: 'loan_missed', severity: 'critical', title: 'Loan instalment missed', body: `${company.name} could not pay a loan instalment of €${Math.round((interest + principal) / 100).toLocaleString('en-GB')}.` });
       continue;
     }
     if (interest > 0)

@@ -7,7 +7,8 @@ import { fail } from './command-types.ts';
 import type { CommandResult } from './command-types.ts';
 import { createCompany, createProduct, launchProduct, setMarketingBudget, setProductPrice, topUpCapital } from './commands-company.ts';
 import { answerOffer, requestFinancing, requestLoan } from './commands-finance.ts';
-import { fireEmployee, hireCandidate, setEmployeeSalary, setOutsourcedBudget } from './commands-team.ts';
+import { hireCandidate, makeHireOffer, withdrawHireOffer } from './commands-hiring.ts';
+import { fireEmployee, setEmployeeSalary, setOutsourcedBudget } from './commands-team.ts';
 import { companyById } from './queries.ts';
 import type { SeasonState } from './state.ts';
 
@@ -43,6 +44,10 @@ export function applyCommand(state: SeasonState, participantId: string, raw: unk
       return setEmployeeSalary(company, cmd);
     case 'HIRE_CANDIDATE':
       return hireCandidate(state, company, cmd);
+    case 'MAKE_HIRE_OFFER':
+      return makeHireOffer(state, company, cmd.candidateId, cmd.salaryCents);
+    case 'WITHDRAW_HIRE_OFFER':
+      return withdrawHireOffer(state, company, cmd);
     case 'FIRE_EMPLOYEE':
       return fireEmployee(state, company, cmd);
     case 'REQUEST_FINANCING':

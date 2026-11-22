@@ -151,5 +151,6 @@ export function restoreSnapshot(db: SqlClient, row: SnapshotRow): SeasonState {
   } catch (error) {
     throw new SnapshotError(`Snapshot at tick ${row.tick}: journal does not replay (${error instanceof Error ? error.message : String(error)})`);
   }
-  return { ...parsed, ledger } as SeasonState;
+  // Fields added after the first saves default to empty so older snapshots keep loading.
+  return { ...parsed, hireOffers: parsed.hireOffers ?? [], notifications: parsed.notifications ?? [], ledger } as SeasonState;
 }

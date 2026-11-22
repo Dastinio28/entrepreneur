@@ -15,6 +15,8 @@ import { applyCommand, createSeason, stepDay } from '../simulation/season/engine
 import type { CommandResult } from '../simulation/season/engine.ts';
 import { computeRankings } from '../simulation/season/ranking.ts';
 import type { SeasonState } from '../simulation/season/state.ts';
+import { withMessage } from './command-result.ts';
+import { seasonLabel } from './view.ts';
 
 export interface RuntimeOptions {
   readonly dataDir: string;
@@ -36,6 +38,9 @@ export interface RuntimeEvents {
 }
 
 export interface CommandOutcome {
+  readonly commandId: string;
+  /** The command type ("UNKNOWN" when the payload had none). */
+  readonly type: string;
   readonly status: 'accepted' | 'rejected' | 'duplicate';
   readonly result: CommandResult;
   readonly sequence: number;
@@ -129,27 +134,36 @@ export class SeasonRuntime {
       const ended = (this.season.status as string) === 'ended';
       if (ended || this.season.day % every === 0) this.store.snapshot(this.season, this.now());
       if (this.season.day % backupEvery === 0) void this.store.backup().catch((error: unknown) => this.bootNotes.push(`Backup failed: ${String(error)}`));
+      // The archive is written before the last push, so the final view already lists the season just ended.
+      if (ended) this.archiveFinished();
       this.events.onStep();
-      if (ended) this.archiveAndRoll();
+      if (ended) this.rollToNextSeason();
     }
   }
 
-  private archiveAndRoll(): void {
+  /** Stores the final rankings of the season that just ended in the global archive. */
+  private archiveFinished(): void {
     const finished = this.season;
     const rankings = computeRankings(finished);
     const names = new Map(this.accounts.map((a) => [a.participantId, a.name]));
     const archived = {
       seasonId: finished.seasonId,
+      name: seasonLabel(finished.seasonId),
       endedDay: finished.day,
+      competitors: rankings.overall.length,
       rankings: rankings.overall.map((r) => ({ ...r, participantName: names.get(r.participantId) ?? r.participantName })),
       secondary: rankings.secondary,
     };
     this.global.archiveSeason(archived, this.now());
-    this.archive.push(archived);
+    this.archive = this.global.archivedSeasons();
+  }
+
+  private rollToNextSeason(): void {
+    const finishedId = this.season.seasonId;
     const oldStore = this.store;
     this.closing.push(oldStore.backup().then(() => oldStore.close(), () => oldStore.close()));
     this.startNewSeason();
-    this.events.onSeasonRolled(finished.seasonId);
+    this.events.onSeasonRolled(finishedId);
   }
 
   /**
@@ -160,8 +174,9 @@ export class SeasonRuntime {
     const id = commandId ?? `http-${randomUUID()}`;
     const tick = this.season.day * 24;
     const prior = this.store.findCommand(participantId, id);
+    const type = typeof (raw as { type?: unknown } | null)?.type === 'string' ? ((raw as { type: string }).type) : 'UNKNOWN';
     if (prior !== undefined) {
-      return { status: 'duplicate', result: prior.result ?? { ok: true }, sequence: prior.sequence, appliedAfterTick: prior.tick };
+      return { commandId: id, type, status: 'duplicate', result: withMessage(type, prior.result ?? { ok: true }), sequence: prior.sequence, appliedAfterTick: prior.tick };
     }
     const sequence = this.store.appendCommand({ id, participantId, payload: raw, tick, nowMs: this.now() });
     let result: CommandResult;
@@ -170,8 +185,9 @@ export class SeasonRuntime {
     } catch {
       result = { ok: false, code: 'INTERNAL_ERROR', message: 'The command had no effect' };
     }
+    result = withMessage(type, result);
     this.store.finishCommand(sequence, result);
-    return { status: result.ok ? 'accepted' : 'rejected', result, sequence, appliedAfterTick: tick };
+    return { commandId: id, type, status: result.ok ? 'accepted' : 'rejected', result, sequence, appliedAfterTick: tick };
   }
 
   async close(): Promise<void> {

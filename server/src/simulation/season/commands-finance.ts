@@ -6,6 +6,7 @@ import { fail } from './command-types.ts';
 import type { Command, CommandResult } from './command-types.ts';
 import { closeRound, evaluateRequest, investorArchetypes, OFFER_VALIDITY_DAYS } from './financing.ts';
 import { entry, line, newId } from './helpers.ts';
+import { notifyCompany } from './notifications.ts';
 import { mrrOf } from './queries.ts';
 import type { Company, SeasonState } from './state.ts';
 
@@ -27,7 +28,13 @@ export function requestFinancing(state: SeasonState, company: Company, cmd: Of<'
     stakeBp: decision.stakeBp,
     expiresDay: state.day + OFFER_VALIDITY_DAYS,
   });
-  return { ok: true, id: offerId };
+  notifyCompany(state, company, {
+    kind: 'investor_offer',
+    severity: 'info',
+    title: `${archetype.displayName} made an offer`,
+    body: `€${Math.round(cmd.amountCents / 100).toLocaleString('en-GB')} for ${(decision.stakeBp / 100).toFixed(1)}% of the company. Answer within ${OFFER_VALIDITY_DAYS} days or it lapses.`,
+  });
+  return { ok: true, id: offerId, message: `${archetype.displayName} offers €${Math.round(cmd.amountCents / 100).toLocaleString('en-GB')} for ${(decision.stakeBp / 100).toFixed(1)}%.` };
 }
 
 export function requestLoan(state: SeasonState, company: Company, cmd: Of<'REQUEST_LOAN'>): CommandResult {
