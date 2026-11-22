@@ -122,6 +122,12 @@ func _relations_card() -> UIKit.Card:
 		var id: String = str(r.get("participantId", ""))
 		var who: String = "%s%s" % [r.get("name", ""), "  (AI)" if str(r.get("kind", "")) == "ai" else ""]
 		var row: HBoxContainer = _row(who, str(r.get("companyName", "")))
+		var meter: RelationBar = RelationBar.new(int(r["score"]))
+		meter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		meter.custom_minimum_size.x = 120
+		row.add_child(meter)
+		row.add_child(AvatarBadge.new(str(r.get("name", "")), 34))
+		row.move_child(row.get_child(row.get_child_count() - 1), 0)
 		var tags: Array[String] = []
 		if SocialViewModel.is_blocked(state, id):
 			tags.append("Blocked")

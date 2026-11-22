@@ -234,7 +234,7 @@ func _process(delta: float) -> void:
 	if api.clock.known:
 		var now: int = ApiClient._now_ms()
 		var hour: float = api.clock.hour_of_day(now)
-		_hud.set_clock(api.clock.label_at(now), GameClock.is_night_hour(hour))
+		_hud.set_clock(api.clock.label_at(now), GameClock.is_night_hour(hour), hour)
 		city.set_game_hours(hour)
 	_district_wait -= delta
 	if _district_wait <= 0.0:

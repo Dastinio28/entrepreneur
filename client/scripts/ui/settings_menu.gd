@@ -22,6 +22,7 @@ var save_path: String = GameSettings.PATH
 var sliders: Dictionary = {} # GameSettings property -> HSlider
 var appearance_chips: Dictionary = {} # variant -> Button
 var _sensitivity: HSlider
+var _panel: PanelContainer
 var _fullscreen: Button
 var _value_labels: Dictionary = {} # GameSettings property -> Label
 
@@ -31,10 +32,7 @@ func setup(s: GameSettings) -> void:
 	theme = UITheme.load_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var shade: PanelContainer = PanelContainer.new()
-	shade.theme_type_variation = "Overlay"
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
+	add_child(UIKit.blur_backdrop(Color(0.03, 0.04, 0.06, 0.62)))
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -42,10 +40,16 @@ func setup(s: GameSettings) -> void:
 	panel.theme_type_variation = "Modal"
 	panel.custom_minimum_size = Vector2(620, 0)
 	center.add_child(panel)
+	_panel = panel
 	var box: VBoxContainer = UIKit.vbox(UITheme.S12)
 	panel.add_child(box)
-	box.add_child(UIKit.label("Paused", "Title"))
-	box.add_child(UIKit.label("The season keeps running on the server while this menu is open.", "Muted", true))
+	var head: HBoxContainer = UIKit.hbox(UITheme.S12)
+	head.add_child(UIKit.icon_chip("clock", "info", 48))
+	var titles: VBoxContainer = UIKit.vbox(2)
+	titles.add_child(UIKit.label("Paused", "Title"))
+	titles.add_child(UIKit.label("The season keeps running on the server while this menu is open.", "Muted", true))
+	head.add_child(titles)
+	box.add_child(head)
 	_sensitivity = _slider(GameSettings.SENSITIVITY_MIN, GameSettings.SENSITIVITY_MAX, 0.0001, s.mouse_sensitivity)
 	var sensitivity_row: HBoxContainer = UIKit.hbox(UITheme.S12)
 	sensitivity_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -73,6 +77,8 @@ func setup(s: GameSettings) -> void:
 
 func open() -> void:
 	show()
+	if _panel != null:
+		UIKit.pop_in(_panel, UITheme.MOTION_BASE)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

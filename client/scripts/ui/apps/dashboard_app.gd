@@ -19,6 +19,7 @@ func _build() -> void:
 		return
 	_add_alerts()
 	add_child(_kpis())
+	add_child(_overview())
 	add_child(_charts())
 	var bottom: UIKit.ResponsiveGrid = UIKit.responsive_grid(520, 2)
 	bottom.add_child(_leaderboard_card())
@@ -63,11 +64,12 @@ func _kpis() -> Control:
 	var balance: Dictionary = c.get("balance", {})
 	var grid: UIKit.ResponsiveGrid = UIKit.responsive_grid(250, 6)
 	var cash: int = int(balance.get("cashCents", 0))
-	grid.add_child(UIKit.kpi_card("Cash", UIKit.money(cash), "coins", "Burn %s / month" % UIKit.compact(c.get("monthlyBurnCents", 0)), "muted", "bad" if cash < 0 else ""))
+	var cash_delta: Array = _delta_text(cash, "cashCents", "Burn %s / month" % UIKit.compact(c.get("monthlyBurnCents", 0)))
+	grid.add_child(UIKit.kpi_card("Cash", UIKit.money(cash), "coins", str(cash_delta[0]), str(cash_delta[1]), "bad" if cash < 0 else "", UIViewModel.series(state, "cashCents"), _arrow(cash_delta)))
 	var mrr: int = int(k.get("mrrCents", 0))
 	var mrr_delta: Array = _delta_text(mrr, "mrrCents", "Recurring revenue / month")
-	grid.add_child(UIKit.kpi_card("MRR", UIKit.money(mrr), "trending-up", str(mrr_delta[0]), str(mrr_delta[1])))
-	grid.add_child(UIKit.kpi_card("Customers", UIKit.count(k.get("customers", 0)), "users", "Market share %s" % UIKit.percent_bp(k.get("marketShareBp", 0))))
+	grid.add_child(UIKit.kpi_card("MRR", UIKit.money(mrr), "trending-up", str(mrr_delta[0]), str(mrr_delta[1]), "", UIViewModel.series(state, "mrrCents"), _arrow(mrr_delta)))
+	grid.add_child(UIKit.kpi_card("Customers", UIKit.count(k.get("customers", 0)), "users", "Market share %s" % UIKit.percent_bp(k.get("marketShareBp", 0)), "muted", "", UIViewModel.series(state, "customers")))
 	var runway: float = float(k.get("runwayMonths", 0))
 	var runway_tone: String = "bad" if runway < UIViewModel.CRITICAL_RUNWAY_MONTHS else ("warn" if runway < UIViewModel.LOW_RUNWAY_MONTHS else "good")
 	grid.add_child(UIKit.kpi_card("Runway", UIViewModel.runway_text(runway), "clock", "Net burn after revenue", "muted", runway_tone))
@@ -79,6 +81,12 @@ func _kpis() -> Control:
 	else:
 		grid.add_child(UIKit.kpi_card("Rank", "#%d" % int(rank.rank), "trophy", "of %d companies · score %d" % [int(rank.total), int(rank.score)], "muted", "good" if int(rank.rank) == 1 else ""))
 	return grid
+
+
+## "good" / "bad" arrow for a `_delta_text` result, "" when there is no change to show.
+func _arrow(delta: Array) -> String:
+	var tone: String = str(delta[1])
+	return tone if tone == "good" or tone == "bad" else ""
 
 
 ## [text, tone] describing the change since the last monthly close.
@@ -152,5 +160,102 @@ func _news_card() -> UIKit.Card:
 		day.custom_minimum_size.x = 56
 		row.add_child(day)
 		row.add_child(UIKit.label(str(item.get("text", "")), "", true))
+		card.body.add_child(row)
+	return card
+
+
+# ------------------------------------------------------------------ overview row
+func _overview() -> Control:
+	var grid: UIKit.ResponsiveGrid = UIKit.responsive_grid(360, 3)
+	grid.add_child(_health_card())
+	grid.add_child(_costs_card())
+	grid.add_child(_relations_card())
+	return grid
+
+
+func _health_card() -> UIKit.Card:
+	var card: UIKit.Card = UIKit.card("Founder health", "Energy, body and mind decide how well you work")
+	if not FounderStatus.has_founder(state):
+		card.body.add_child(UIKit.label("Your founder's needs appear once you are in the city.", "Muted", true))
+		return card
+	var rings: HBoxContainer = UIKit.hbox(UITheme.S24)
+	rings.alignment = BoxContainer.ALIGNMENT_CENTER
+	for entry: Array in [["energy", "bolt", "Energy"], ["physical", "heart", "Physical"], ["mental", "bulb", "Mental"]]:
+		var col: VBoxContainer = UIKit.vbox(2)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		var ring: RingGauge = RingGauge.new(str(entry[1]), str(entry[2]), 78.0)
+		ring.set_value(FounderStatus.need(state, str(entry[0])))
+		col.add_child(ring)
+		var caption: Label = UIKit.label(str(entry[2]), "Caption")
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(caption)
+		rings.add_child(col)
+	card.body.add_child(rings)
+	var productivity: String = FounderStatus.productivity_text(state)
+	if productivity != "":
+		card.body.add_child(UIKit.pill(productivity, "info"))
+	return card
+
+
+## Month-to-date costs as a donut (cost of revenue, operating expenses, interest, tax).
+func _costs_card() -> UIKit.Card:
+	var card: UIKit.Card = UIKit.card("Where the money goes", "Costs so far this month")
+	var month: Dictionary = UIViewModel.company(state).get("monthToDate", {})
+	var slices: Array = []
+	var total: int = 0
+	for entry: Array in [["Cost of revenue", "costOfRevenueCents", UITheme.ACCENT], ["Operating expenses", "operatingExpensesCents", PURPLE], ["Interest", "interestExpenseCents", UITheme.WARNING], ["Income tax", "incomeTaxCents", UITheme.LOSS]]:
+		var cents: int = int(month.get(str(entry[1]), 0))
+		if cents > 0:
+			slices.append({"label": str(entry[0]), "value": cents, "color": entry[2]})
+			total += cents
+	if slices.is_empty():
+		card.body.add_child(UIKit.label("No costs booked this month yet.", "Muted", true))
+		return card
+	var row: HBoxContainer = UIKit.hbox(UITheme.S16)
+	var donut: DonutChart = DonutChart.new()
+	donut.center_value = UIKit.compact(total)
+	donut.center_title = "this month"
+	donut.set_slices(slices)
+	row.add_child(donut)
+	var legend: VBoxContainer = donut.legend(func(v: float) -> String: return UIKit.compact(int(v)))
+	legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(legend)
+	card.body.add_child(row)
+	return card
+
+
+## Best friends and sharpest rivals with a -100..+100 bar (the Social app has the full list).
+func _relations_card() -> UIKit.Card:
+	var card: UIKit.Card = UIKit.card("Relationships", "Closest friends and fiercest rivals")
+	card.header.add_child(UIKit.button("Social", "GhostButton", "chevron-right", func() -> void: go("social")))
+	var rel: Array[Dictionary] = SocialViewModel.relations(state)
+	if rel.is_empty():
+		card.body.add_child(UIKit.label("You have not met anyone yet. Press E next to a founder in the city.", "Muted", true))
+		return card
+	var picks: Array[Dictionary] = []
+	for r: Dictionary in rel:
+		if int(r["score"]) > 0 and picks.size() < 3:
+			picks.append(r)
+	var low: Array[Dictionary] = rel.duplicate()
+	low.reverse()
+	for r: Dictionary in low:
+		if int(r["score"]) < 0 and picks.size() < 5 and not picks.has(r):
+			picks.append(r)
+	if picks.is_empty():
+		picks.append(rel[0])
+	for r: Dictionary in picks:
+		var row: HBoxContainer = UIKit.hbox(UITheme.S12)
+		row.add_child(AvatarBadge.new(str(r.get("name", "")), 34))
+		var who: VBoxContainer = UIKit.vbox(0)
+		who.custom_minimum_size.x = 110
+		who.add_child(UIKit.label(str(r.get("name", "")), "Subheading"))
+		who.add_child(UIKit.label(str(r.get("tierLabel", "")), "Caption"))
+		row.add_child(who)
+		row.add_child(RelationBar.new(int(r["score"])))
+		var score: Label = UIKit.tone_label("%+d" % int(r["score"]), "good" if int(r["score"]) >= 20 else ("bad" if int(r["score"]) <= -20 else ""))
+		score.custom_minimum_size.x = 40
+		score.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(score)
 		card.body.add_child(row)
 	return card

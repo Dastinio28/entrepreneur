@@ -39,7 +39,13 @@ func show_toast(text: String, tone: String = "info") -> void:
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row: HBoxContainer = UIKit.hbox(UITheme.S12)
 	var icons: Dictionary = {"good": "circle-check", "bad": "circle-x", "warn": "alert-triangle", "info": "info-circle"}
-	var icon: TextureRect = UIIcons.rect(icons.get(tone, "info-circle"), 22, UITheme.tone_color(tone))
+	var stripe: StyleBoxFlat = (toast.get_theme_stylebox("panel", "Toast") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	stripe.border_color = UITheme.tone_color(tone)
+	stripe.border_width_left = 5
+	stripe.shadow_color = Color(0, 0, 0, 0.35)
+	stripe.shadow_size = 8
+	toast.add_theme_stylebox_override("panel", stripe)
+	var icon: PanelContainer = UIKit.icon_chip(icons.get(tone, "info-circle"), tone, 34)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
 	var label: Label = UIKit.label(text, "Subheading", true)

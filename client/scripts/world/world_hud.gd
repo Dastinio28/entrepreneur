@@ -12,14 +12,15 @@ const MUTED: Color = Color("#9AA4B2")
 const HINT: String = "WASD move  ·  Shift run  ·  E use  ·  Tab social  ·  Enter chat  ·  1-6 emotes  ·  M map  ·  Esc menu"
 const HINT_SECONDS: float = 9.0
 const BANNER_SECONDS: float = 3.0
-const CARD_WIDTH: float = 280.0
+const CARD_WIDTH: float = 270.0
 
 var _clock_label: Label
 var _sun: DayNightIcon
 var _status: Label
 var _activity: Label
 var _productivity: Label
-var _bars: Dictionary = {} # need key -> NeedBar
+var _bars: Dictionary = {} # need key -> RingGauge
+var _chip: PanelContainer
 var _hint_panel: PanelContainer
 var _banner: PanelContainer
 var _banner_title: Label
@@ -37,35 +38,58 @@ func _ready() -> void:
 
 
 func _build_card() -> PanelContainer:
-	var card: PanelContainer = _pill(14)
+	var card: PanelContainer = _pill(18)
 	card.position = Vector2(24.0, 20.0)
 	card.custom_minimum_size.x = CARD_WIDTH
 	var col: VBoxContainer = VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 10)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var top: HBoxContainer = HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
+	top.add_theme_constant_override("separation", 10)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sun = DayNightIcon.new()
 	top.add_child(_sun)
 	_clock_label = _label("Day - · --:--", 17, TEXT)
 	_clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clock_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_clock_label)
+	_productivity = _label("", 12, TEXT)
+	_chip = PanelContainer.new()
+	_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var chip_box: StyleBoxFlat = StyleBoxFlat.new()
+	chip_box.bg_color = Color(0.298, 0.553, 1.0, 0.16)
+	chip_box.border_color = Color(0.298, 0.553, 1.0, 0.4)
+	chip_box.set_border_width_all(1)
+	chip_box.set_corner_radius_all(10)
+	chip_box.content_margin_left = 8
+	chip_box.content_margin_right = 8
+	chip_box.content_margin_top = 2
+	chip_box.content_margin_bottom = 2
+	_chip.add_theme_stylebox_override("panel", chip_box)
+	_chip.add_child(_productivity)
+	_chip.visible = false
+	top.add_child(_chip)
 	col.add_child(top)
+	var rings: HBoxContainer = HBoxContainer.new()
+	rings.alignment = BoxContainer.ALIGNMENT_CENTER
+	rings.add_theme_constant_override("separation", 14)
+	rings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for entry: Array in [["energy", "bolt", "Energy"], ["physical", "heart", "Physical health"], ["mental", "bulb", "Mental health"]]:
+		var ring: RingGauge = RingGauge.new(str(entry[1]), str(entry[2]), 62.0)
+		_bars[str(entry[0])] = ring
+		rings.add_child(ring)
+	col.add_child(rings)
+	var cash_row: HBoxContainer = HBoxContainer.new()
+	cash_row.add_theme_constant_override("separation", 8)
+	cash_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cash_row.add_child(UIIcons.rect("coins", 18, Color("#3DDC97")))
 	_status = _label("", 15, TEXT)
-	col.add_child(_status)
-	for key: String in ["energy", "physical", "mental"]:
-		var bar: NeedBar = NeedBar.new(key.capitalize())
-		_bars[key] = bar
-		col.add_child(bar)
-	var row: HBoxContainer = HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_activity = _label("", 14, Color("#6BA0FF"))
-	_activity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_activity)
-	_productivity = _label("", 13, MUTED)
-	row.add_child(_productivity)
-	col.add_child(row)
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cash_row.add_child(_status)
+	col.add_child(cash_row)
+	_activity = _label("", 13, Color("#6BA0FF"))
+	col.add_child(_activity)
 	card.add_child(col)
 	return card
 
@@ -139,20 +163,22 @@ static func cash_text(state: Dictionary) -> String:
 func show_state(state: Dictionary) -> void:
 	_status.text = cash_text(state)
 	for key: String in _bars:
-		(_bars[key] as NeedBar).set_value(FounderStatus.need(state, key))
+		(_bars[key] as RingGauge).set_value(FounderStatus.need(state, key))
 	var founder: Dictionary = FounderStatus.founder(state)
 	var burnout: String = FounderStatus.burnout_text(state)
 	_activity.text = burnout if burnout != "" else (FounderStatus.activity_label(str(founder.get("activity", ""))) if not founder.is_empty() else "")
 	_productivity.text = FounderStatus.productivity_text(state)
+	_chip.visible = _productivity.text != ""
 	if not founder.is_empty() and _clock_label.text.begins_with("Day -"):
 		_clock_label.text = "Day %d" % int(state.get("day", 0))
 
 
 ## The clock line, refreshed by the world a few times a second from ApiClient.clock.
-func set_clock(text: String, is_night: bool) -> void:
+func set_clock(text: String, is_night: bool, hour: float = -1.0) -> void:
 	if text != "":
 		_clock_label.text = text
 	_sun.night = is_night
+	_sun.progress = DayNightIcon.progress_for(hour)
 
 
 ## "Downtown" banner with the district description, shown for a few seconds.
@@ -181,7 +207,7 @@ func activity_text() -> String:
 	return _activity.text
 
 
-func bar(key: String) -> NeedBar:
+func bar(key: String) -> RingGauge:
 	return _bars.get(key)
 
 
@@ -203,7 +229,9 @@ func _pill(radius: int) -> PanelContainer:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = SURFACE
-	box.border_color = LINE
+	box.border_color = Color(1, 1, 1, 0.10)
+	box.shadow_color = Color(0, 0, 0, 0.30)
+	box.shadow_size = 10
 	box.set_border_width_all(1)
 	box.set_corner_radius_all(radius)
 	box.content_margin_left = 16

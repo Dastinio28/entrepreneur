@@ -16,10 +16,7 @@ var _card: PanelContainer
 func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim: ColorRect = ColorRect.new()
-	dim.color = Color(0.03, 0.04, 0.06, 0.82)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	add_child(UIKit.blur_backdrop(Color(0.03, 0.04, 0.06, 0.80)))
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -68,7 +65,7 @@ func show_result(state: Dictionary) -> void:
 	actions.add_child(UIKit.button("Close", "PrimaryButton", "", func() -> void: dismissed.emit()))
 	col.add_child(actions)
 	show()
-	UIKit.fade_in(self, UITheme.MOTION_SLOW)
+	UIKit.pop_in(_card, UITheme.MOTION_SLOW)
 
 
 func _head(state: Dictionary, result: Dictionary) -> Control:
