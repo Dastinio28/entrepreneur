@@ -95,10 +95,10 @@ class TestSocket {
   }
 }
 
-async function boot(options: { seats?: number; days?: number; dir?: string } = {}) {
+async function boot(options: { seats?: number; days?: number; dir?: string; timing?: { helloTimeoutMs?: number; silenceTimeoutMs?: number; sweepIntervalMs?: number } } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), 'entrepreneur-ws-'));
   if (!options.dir) dirs.push(dir);
-  const server = new GameServer({ dataDir: dir, port: 0, msPerDay: 0, humanSeats: options.seats ?? 3, seasonLengthDays: options.days ?? 720 });
+  const server = new GameServer({ dataDir: dir, port: 0, msPerDay: 0, humanSeats: options.seats ?? 3, seasonLengthDays: options.days ?? 720, ...(options.timing ? { protocolTiming: options.timing } : {}) });
   servers.push(server);
   const port = await server.start();
   return { server, dir, port, http: `http://127.0.0.1:${port}`, ws: `ws://127.0.0.1:${port}/v1/ws` };
@@ -340,6 +340,24 @@ describe('WebSocket protocol v1', () => {
     expect((await restart.next('error')).payload.code).toBe('SERVER_RESTARTING');
     await stopping;
     expect((await restart.waitClosed()).code).toBe(1012);
+  });
+
+  it('closes a connection that never says hello and one that goes silent (heartbeat)', async () => {
+    const env = await boot({ timing: { helloTimeoutMs: 150, silenceTimeoutMs: 400, sweepIntervalMs: 50 } });
+    const lazy = new TestSocket(env.ws);
+    await lazy.open();
+    expect((await lazy.next('error')).payload.code).toBe('NOT_AUTHENTICATED');
+    expect((await lazy.waitClosed()).code).toBe(4401);
+    const { client } = await connect(env, 'Ada');
+    // A client that keeps pinging stays connected well beyond the silence limit...
+    for (let i = 0; i < 6; i++) {
+      client.send('ping', { clientTime: i });
+      await client.next('pong');
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    expect(client.closed).toBeUndefined();
+    // ...and a silent one is closed.
+    expect((await client.waitClosed(3000)).code).toBe(4408);
   });
 
   it('keeps the HTTP endpoints working as a deprecated fallback next to the socket', async () => {

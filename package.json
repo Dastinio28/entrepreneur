@@ -18,7 +18,8 @@
     "check": "npm run typecheck && npm run test && npm run client:test",
     "sim": "node tools/sim.ts",
     "server": "node server/src/main.ts",
-    "build:windows": "node tools/godot.mjs --headless --path client --export-release \"Windows Desktop\" ../build/windows/ENTREPRENEUR.exe"
+    "build:windows": "node tools/godot.mjs --headless --path client --export-release \"Windows Desktop\" ../build/windows/ENTREPRENEUR.exe",
+    "net:smoke": "node tools/net-smoke.mjs"
   },
   "dependencies": {
     "ws": "^8.23.0",

@@ -59,6 +59,8 @@ export interface GatewayOptions {
   readonly sessions: Sessions;
   readonly clock: () => GatewayClock;
   readonly now?: () => number;
+  /** Overrides of the protocol timing, for tests (defaults: PROTOCOL_LIMITS). */
+  readonly timing?: { readonly helloTimeoutMs?: number; readonly silenceTimeoutMs?: number; readonly sweepIntervalMs?: number };
 }
 
 /** Calendar of the 30-day game month, 12 months a year. */
@@ -89,7 +91,7 @@ export class WsGateway {
       }
       this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws));
     });
-    this.heartbeat = setInterval(() => this.sweepSilent(), 5_000);
+    this.heartbeat = setInterval(() => this.sweepSilent(), this.options.timing?.sweepIntervalMs ?? 5_000);
     this.heartbeat.unref();
   }
 
@@ -111,7 +113,7 @@ export class WsGateway {
     this.connections.add(conn);
     conn.helloTimer = setTimeout(() => {
       if (conn.participantId === undefined) this.fail(conn, 'NOT_AUTHENTICATED', 'hello was not received in time', CLOSE.notAuthenticated);
-    }, PROTOCOL_LIMITS.helloTimeoutMs);
+    }, this.options.timing?.helloTimeoutMs ?? PROTOCOL_LIMITS.helloTimeoutMs);
     ws.on('message', (data, isBinary) => this.onFrame(conn, data, isBinary));
     ws.on('close', () => this.drop(conn));
     ws.on('error', () => this.drop(conn));
@@ -128,8 +130,8 @@ export class WsGateway {
   }
 
   private sweepSilent(): void {
-    const limit = this.now() - PROTOCOL_LIMITS.silenceTimeoutMs;
-    for (const c of this.connections) if (c.lastActivityMs < limit) this.fail(c, 'MALFORMED_MESSAGE', 'Connection silent for too long', CLOSE.silent);
+    const limit = this.now() - (this.options.timing?.silenceTimeoutMs ?? PROTOCOL_LIMITS.silenceTimeoutMs);
+    for (const c of this.connections) if (c.lastActivityMs < limit) this.fail(c, 'INTERNAL_ERROR', 'Connection silent for too long', CLOSE.silent);
   }
 
   // ------------------------------------------------------------------ sending
@@ -218,6 +220,15 @@ export class WsGateway {
 
   // ------------------------------------------------------------------ receiving
   private onFrame(conn: Connection, data: RawData, isBinary: boolean): void {
+    try {
+      this.handleFrame(conn, data, isBinary);
+    } catch {
+      // A bug while serving one frame must never take the season down.
+      this.sendError(conn, 'INTERNAL_ERROR', 'The server could not process this message');
+    }
+  }
+
+  private handleFrame(conn: Connection, data: RawData, isBinary: boolean): void {
     conn.lastActivityMs = this.now();
     if (isBinary) return this.fail(conn, 'MALFORMED_MESSAGE', 'Binary frames are not accepted', CLOSE.badData);
     const raw = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);

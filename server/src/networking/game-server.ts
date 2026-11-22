@@ -28,6 +28,8 @@ export interface GameServerOptions {
   readonly seasonLengthDays: number;
   /** Snapshot cadence in game days (default 1). */
   readonly snapshotEveryDays?: number;
+  /** Protocol timing overrides for tests (hello timeout, silence timeout, sweep interval in ms). */
+  readonly protocolTiming?: { readonly helloTimeoutMs?: number; readonly silenceTimeoutMs?: number; readonly sweepIntervalMs?: number };
   /** @deprecated Old name of `snapshotEveryDays`; kept so existing callers keep working. */
   readonly autosaveEveryDays?: number;
 }
@@ -66,6 +68,7 @@ export class GameServer {
       runtime: () => this.runtime,
       sessions: this.sessions,
       clock: () => ({ msPerDay: options.msPerDay, startedAtMs: this.clockOriginMs }),
+      ...(options.protocolTiming === undefined ? {} : { timing: options.protocolTiming }),
     });
   }
 
