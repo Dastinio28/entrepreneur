@@ -78,4 +78,4 @@ offset_bottom = -56.0
 grow_horizontal = 2
 grow_vertical = 0
 horizontal_alignment = 1
-text = "Esc — Quit"
+text = "Enter — Play     Esc — Quit"

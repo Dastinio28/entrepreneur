@@ -7,6 +7,7 @@ const COLOR_TEXT: Color = Color("#E8EDF2")
 const COLOR_MUTED: Color = Color("#9AA4B2")
 const COLOR_ACCENT: Color = Color("#4C8DFF")
 
+const WORLD_SCENE: String = "res://scenes/world/main.tscn"
 const FADE_IN_SECONDS: float = 0.4
 const WORDMARK_SIZE: int = 72
 const WORDMARK_SPACING: int = 18
@@ -35,6 +36,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		get_tree().quit()
+	elif event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed):
+		get_viewport().set_input_as_handled()
+		get_tree().change_scene_to_file(WORLD_SCENE)
 
 
 ## Returns the version line shown under the subtitle, e.g. "Version 0.0.1".
