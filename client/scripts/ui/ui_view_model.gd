@@ -51,11 +51,14 @@ static func salary_range(state: Dictionary, role: String) -> Dictionary:
 
 
 ## Days of distress before the company is declared bankrupt: the `bankruptcy` rule whose name
-## mentions bankruptcy, else the fallback.
+## mentions bankruptcy, else `insolvencyGraceDays`, else the fallback.
 static func bankruptcy_days(state: Dictionary) -> int:
 	for key: Variant in distress_delays(state):
 		if str(key).to_lower().contains("bankrupt"):
 			return int(distress_delays(state)[key])
+	# The server names the grace period before bankruptcy `insolvencyGraceDays`.
+	if distress_delays(state).has("insolvencyGraceDays"):
+		return int(distress_delays(state)["insolvencyGraceDays"])
 	return FALLBACK_BANKRUPTCY_DAYS
 
 

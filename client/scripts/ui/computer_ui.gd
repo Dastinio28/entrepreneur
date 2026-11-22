@@ -22,6 +22,7 @@ var _overdue_warned: bool = false
 var _built: bool = false
 var _notifications: NotificationCenter = NotificationCenter.new()
 var _season_prompted: Dictionary = {}
+var _last_ended_state: Dictionary = {}
 var _bell: Button
 var _bell_badge: PanelContainer
 var _notification_panel: NotificationPanel
@@ -490,9 +491,11 @@ func _refresh_notifications() -> void:
 # ------------------------------------------------------------------ season end
 ## Opens the final-standings modal once per ended season; `show_season_result` reopens it on demand.
 func _check_season_end(state: Dictionary) -> void:
+	# The server closes the socket after the final push and the next season's snapshot replaces the
+	# state, so the ended view is kept here and the modal stays open until the player closes it.
 	if not UIViewModel.season_ended(state):
-		_season_panel.hide()
 		return
+	_last_ended_state = state.duplicate(true)
 	var key: String = str(state.get("seasonId", ""))
 	if _season_prompted.has(key):
 		return
@@ -501,7 +504,9 @@ func _check_season_end(state: Dictionary) -> void:
 
 
 func show_season_result() -> void:
-	if api != null and not api.state.is_empty():
+	if not _last_ended_state.is_empty():
+		_season_panel.show_result(_last_ended_state)
+	elif api != null and not api.state.is_empty():
 		_season_panel.show_result(api.state)
 
 

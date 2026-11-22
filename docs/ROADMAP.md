@@ -1,4 +1,4 @@
-Status: Phases 1–5 v1 — 2026-11-22 — living document
+Status: Phases 1–5 v1, round 2 in progress — 2026-11-22 — living document
 
 # ENTREPRENEUR — Roadmap
 
@@ -11,12 +11,12 @@ never a pile of untested code. A phase is done only when its "Done when" list is
 | Phase | Goal | Status |
 |---|---|---|
 | 0 — Foundation | Environment, stack decision, docs, structure, economic data models, toolchain | **Done** (2026-11-21) |
-| 1 — 3D prototype | Character, camera, home office, street block, interaction, desk computer shell | **Playable v1** (2026-11-22): office + street, founder, computer UI on live server; animations, settings menu, FPS capture pending |
+| 1 — 3D prototype | Character, camera, home office, street block, interaction, desk computer shell | **Done** (round 1, 2026-11-22): Kenney CC0 office + street, animated founder, lighting, settings menu, 87 FPS measured on the reference iGPU |
 | 2 — Economic prototype | Season simulation core, company → product → customers → revenue/expenses, dashboard | **v1 done** (2026-11-22): day-step engine, ledger postings, dashboard in the computer; financing and outsourcing done |
-| 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **v1 done** (2026-11-22) over HTTP/JSON polling, tested with 3 clients, reconnection and restart |
+| 3 — Multiplayer prototype | Auth, WebSocket gateway, several humans in one season, sync, reconnection, persistence | **Done** (round 1, 2026-11-22): WebSocket protocol v1 (`/v1/ws`, push updates, idempotent commands, resync, limits) + SQLite persistence (snapshots, command log, rotating backups, recovery); HTTP `/state` + `/command` kept as deprecated fallback; email/password auth still pending |
 | 4 — AI competitors | Five AI profiles playing through the same command pipeline | **v1 done** (2026-11-22): rule-based, deterministic, constraint-tested |
 | 5 — Seasonal competition | Season lifecycle, registration, human/AI fill, rankings, archive, history | **v1 done** (2026-11-22): 8 seats, rankings + 5 secondary, archive, automatic new season |
-| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | Partial: events wired, JSON persistence; polish, balancing, SQLite, onboarding pending |
+| 6 — Complete MVP | Integration, UI polish, events, 3D polish, balancing, robust persistence, onboarding | In progress: Entrepreneur OS (round 1), onboarding, SQLite done; round 2 = balancing, hiring offers, notifications, season end/history, audio, founder appearance |
 | 7 — Release candidate | Test hardening, load and security tests, performance, Windows build, deployment | Planned |
 
 Phases 1 (client only) and 2 (server only) touch disjoint code and can be developed in parallel.
