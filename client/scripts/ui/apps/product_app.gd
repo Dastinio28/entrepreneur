@@ -2,7 +2,6 @@ class_name ProductApp
 extends UIApp
 ## Product: create SaaS products, tune price and marketing, launch, and fund outsourced development.
 
-const MAX_PRODUCTS: int = 3
 const MAX_QUALITY: int = 1000
 const DEFAULT_SEGMENTS: Array[String] = ["freelancers", "small_business", "medium_business"]
 
@@ -26,8 +25,11 @@ func _build() -> void:
 		add_child(_product_card(p as Dictionary))
 	if not products.is_empty():
 		add_child(_outsourcing_card(c))
-	if products.size() < MAX_PRODUCTS:
+	var max_products: int = UIViewModel.rule_int(state, "maxProductsPerCompany", UIViewModel.FALLBACK_MAX_PRODUCTS)
+	if products.size() < max_products:
 		add_child(_new_product_card())
+	elif UIViewModel.has_rule(state, "maxProductsPerCompany"):
+		add_child(UIKit.label("You run the maximum of %d products. Retire one before creating another." % max_products, "Muted", true))
 
 
 @warning_ignore("integer_division")
@@ -64,14 +66,14 @@ func _product_card(p: Dictionary) -> UIKit.Card:
 	var right: VBoxContainer = UIKit.vbox(UITheme.S12)
 	right.custom_minimum_size.x = 340
 	split.add_child(right)
-	var price: SpinBox = draft_spin("price_" + pid, 1, 2_000, int(p.get("priceCents", 0)) / 100)
+	var price: SpinBox = draft_spin("price_" + pid, _min_price_euros(), _max_price_euros(), int(p.get("priceCents", 0)) / 100)
 	right.add_child(_control_row("Price per month", price, "Set price", func() -> void:
 		send({"type": "SET_PRODUCT_PRICE", "productId": pid, "priceCents": int(price.value) * 100}, "Price updated")
-		clear_draft("price_" + pid)))
-	var budget: SpinBox = draft_spin("mkt_" + pid, 0, 5_000, int(p.get("marketingDailyCents", 0)) / 100)
+		clear_draft("price_" + pid), _price_hint()))
+	var budget: SpinBox = draft_spin("mkt_" + pid, 0, _max_marketing_euros(), int(p.get("marketingDailyCents", 0)) / 100)
 	right.add_child(_control_row("Marketing per day", budget, "Set budget", func() -> void:
 		send({"type": "SET_MARKETING_BUDGET", "productId": pid, "dailyBudgetCents": int(budget.value) * 100}, "Marketing budget updated")
-		clear_draft("mkt_" + pid)))
+		clear_draft("mkt_" + pid), _marketing_hint()))
 	if not live:
 		var launch: Button = UIKit.button("Launch product", "PrimaryButton", "rocket", func() -> void:
 			send({"type": "LAUNCH_PRODUCT", "productId": pid}, "Product launched"))
@@ -93,14 +95,41 @@ func _awareness_cell(bp: int) -> Control:
 
 
 ## Caption above an input with its action button on the same line.
-func _control_row(caption: String, input: Control, action_text: String, action: Callable) -> VBoxContainer:
+func _control_row(caption: String, input: Control, action_text: String, action: Callable, hint: String = "") -> VBoxContainer:
 	var box: VBoxContainer = UIKit.vbox(UITheme.S4)
 	box.add_child(UIKit.label(caption, "Caption"))
 	var row: HBoxContainer = UIKit.hbox(UITheme.S8)
 	row.add_child(input)
 	row.add_child(UIKit.button(action_text, "", "", action))
 	box.add_child(row)
+	if hint != "":
+		box.add_child(UIKit.label(hint, "Faint"))
 	return box
+
+
+# Limits come from the server's `rules`; the fallbacks only size the input box.
+func _min_price_euros() -> int:
+	return maxi(1, ceili(UIViewModel.rule_int(state, "minPriceCents", UIViewModel.FALLBACK_MIN_PRICE_CENTS) / 100.0))
+
+
+func _max_price_euros() -> int:
+	return UIViewModel.rule_int(state, "maxPriceCents", UIViewModel.FALLBACK_MAX_PRICE_CENTS) / 100
+
+
+func _max_marketing_euros() -> int:
+	return UIViewModel.rule_int(state, "maxDailyMarketingCents", UIViewModel.FALLBACK_MAX_MARKETING_CENTS) / 100
+
+
+func _price_hint() -> String:
+	if not (UIViewModel.has_rule(state, "minPriceCents") and UIViewModel.has_rule(state, "maxPriceCents")):
+		return ""
+	return "Allowed: %s to %s" % [UIKit.money(UIViewModel.rule_int(state, "minPriceCents", 0)), UIKit.money(UIViewModel.rule_int(state, "maxPriceCents", 0))]
+
+
+func _marketing_hint() -> String:
+	if not UIViewModel.has_rule(state, "maxDailyMarketingCents"):
+		return ""
+	return "Up to %s per day" % UIKit.money(UIViewModel.rule_int(state, "maxDailyMarketingCents", 0))
 
 
 @warning_ignore("integer_division")
@@ -136,9 +165,9 @@ func _new_product_card() -> UIKit.Card:
 		segment_chips.append(chip)
 		chips.add_child(chip)
 	card.body.add_child(UIKit.field("Segments", chips))
-	var price: SpinBox = draft_spin("new_price", 1, 2_000, 19)
+	var price: SpinBox = draft_spin("new_price", _min_price_euros(), _max_price_euros(), clampi(19, _min_price_euros(), _max_price_euros()))
 	var row: HBoxContainer = UIKit.hbox(UITheme.S12)
-	row.add_child(UIKit.field("Price per month", price))
+	row.add_child(UIKit.field("Price per month", price, _price_hint()))
 	var create: Button = UIKit.button("Create product", "PrimaryButton", "plus", func() -> void:
 		var chosen: Array[String] = []
 		for i: int in range(segment_ids.size()):

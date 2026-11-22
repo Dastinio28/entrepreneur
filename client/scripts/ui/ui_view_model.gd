@@ -3,10 +3,95 @@ extends RefCounted
 ## Pure helpers that read the server's participant view (`ApiClient.state`) for the apps.
 ## Nothing here invents numbers: absent data comes back empty so the UI can show an empty state.
 
-const BANKRUPTCY_DAYS: int = 60
+## Input-box bounds used only while the server view carries no `rules` block (older server). They are
+## never shown as facts: every displayed limit comes from `rules(state)`.
+const FALLBACK_MAX_PRODUCTS: int = 3
+const FALLBACK_MIN_PRICE_CENTS: int = 100
+const FALLBACK_MAX_PRICE_CENTS: int = 200_000
+const FALLBACK_MAX_MARKETING_CENTS: int = 500_000
+const FALLBACK_SALARY_MIN_CENTS: int = 50_000
+const FALLBACK_SALARY_MAX_CENTS: int = 2_000_000
+const FALLBACK_INSOLVENCY_DAYS: int = 30
+const FALLBACK_BANKRUPTCY_DAYS: int = 60
 const LOW_RUNWAY_MONTHS: float = 3.0
 const CRITICAL_RUNWAY_MONTHS: float = 1.0
 const SELF_FUNDED_RUNWAY: float = 99.0
+
+
+## The server's rules block (`rules`), or an empty dictionary when the view has none.
+static func rules(state: Dictionary) -> Dictionary:
+	var r: Variant = state.get("rules")
+	return r if r is Dictionary else {}
+
+
+static func has_rules(state: Dictionary) -> bool:
+	return not rules(state).is_empty()
+
+
+## One numeric rule, or `fallback` when the view does not carry it. Use the fallback for input
+## bounds only; to display a limit, check `has_rule` first.
+static func rule_int(state: Dictionary, key: String, fallback: int) -> int:
+	var v: Variant = rules(state).get(key)
+	return int(v) if v is float or v is int else fallback
+
+
+static func has_rule(state: Dictionary, key: String) -> bool:
+	var v: Variant = rules(state).get(key)
+	return v is float or v is int
+
+
+## {minCents, maxCents} allowed for a role's salary; `known` is false when the server sent no range.
+static func salary_range(state: Dictionary, role: String) -> Dictionary:
+	var ranges: Variant = rules(state).get("salaryRanges")
+	if ranges is Dictionary and (ranges as Dictionary).get(role) is Dictionary:
+		var r: Dictionary = (ranges as Dictionary)[role]
+		if (r.get("minCents") is float or r.get("minCents") is int) and (r.get("maxCents") is float or r.get("maxCents") is int):
+			return {"minCents": int(r.minCents), "maxCents": int(r.maxCents), "known": true}
+	return {"minCents": FALLBACK_SALARY_MIN_CENTS, "maxCents": FALLBACK_SALARY_MAX_CENTS, "known": false}
+
+
+## Days of distress before the company is declared bankrupt: the `bankruptcy` rule whose name
+## mentions bankruptcy, else the fallback.
+static func bankruptcy_days(state: Dictionary) -> int:
+	for key: Variant in distress_delays(state):
+		if str(key).to_lower().contains("bankrupt"):
+			return int(distress_delays(state)[key])
+	return FALLBACK_BANKRUPTCY_DAYS
+
+
+## Every distress delay the server publishes, key to days.
+static func distress_delays(state: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var b: Variant = rules(state).get("bankruptcy")
+	if b is Dictionary:
+		for key: Variant in (b as Dictionary):
+			var v: Variant = (b as Dictionary)[key]
+			if v is float or v is int:
+				out[str(key)] = int(v)
+	return out
+
+
+## "insolvencyGraceDays" -> "Insolvency grace".
+static func delay_label(key: String) -> String:
+	var words: String = ""
+	for i: int in range(key.length()):
+		var ch: String = key[i]
+		words += (" " + ch.to_lower()) if ch == ch.to_upper() and ch != ch.to_lower() and i > 0 else ch
+	words = words.replace(" days", "").replace("days", "").strip_edges()
+	return UIKit.nice(words)
+
+
+## Days of unpaid payroll before the server flags the company insolvent, or -1 when unknown.
+static func insolvency_days(state: Dictionary) -> int:
+	return int(distress_delays(state).get("insolvencyGraceDays", -1))
+
+
+## Days a hiring offer stays open before the candidate decides, or -1 when unknown.
+static func offer_resolution_days(state: Dictionary) -> int:
+	var h: Variant = rules(state).get("hiring")
+	if h is Dictionary and ((h as Dictionary).get("offerResolutionDays") is float or (h as Dictionary).get("offerResolutionDays") is int):
+		return int((h as Dictionary).offerResolutionDays)
+	return -1
 
 
 ## The player's company dictionary, or an empty dictionary before one is founded.
@@ -88,11 +173,11 @@ static func alerts(state: Dictionary) -> Array[Dictionary]:
 		return out
 	var day: int = int(state.get("day", 0))
 	if str(c.get("status", "active")) == "bankrupt":
-		out.append({"tone": "bad", "title": "Company bankrupt", "text": "The company could not pay its staff or loans for %d days. Products are retired." % BANKRUPTCY_DAYS, "target": "company"})
+		out.append({"tone": "bad", "title": "Company bankrupt", "text": "The company could not pay its staff or loans for %d days. Products are retired." % bankruptcy_days(state), "target": "company"})
 		return out
 	var overdue: Variant = c.get("payrollOverdueSinceDay")
 	if overdue != null:
-		var left: int = maxi(0, BANKRUPTCY_DAYS - (day - int(overdue)))
+		var left: int = maxi(0, bankruptcy_days(state) - (day - int(overdue)))
 		out.append({"tone": "bad", "title": "Payroll overdue", "text": "Unpaid since day %d. The company goes bankrupt in %d days unless cash covers it." % [int(overdue), left], "target": "finance"})
 	var runway: float = float(kpis(state).get("runwayMonths", SELF_FUNDED_RUNWAY))
 	if runway < SELF_FUNDED_RUNWAY and runway < CRITICAL_RUNWAY_MONTHS:
@@ -119,3 +204,40 @@ static func onboarding_target(tip: String) -> String:
 	if tip.contains("Product"):
 		return "product"
 	return "company"
+
+
+# ------------------------------------------------------------------ season end and history
+static func season_ended(state: Dictionary) -> bool:
+	return str(state.get("status", "")) == "ended"
+
+
+## The end-of-season result, or an empty dictionary while the season runs.
+static func season_result(state: Dictionary) -> Dictionary:
+	var r: Variant = state.get("seasonResult")
+	return r if season_ended(state) and r is Dictionary else {}
+
+
+## This player's finished seasons, oldest first as the server sends them.
+static func season_history(state: Dictionary) -> Array:
+	var h: Variant = state.get("seasonHistory")
+	return h if h is Array else []
+
+
+# ------------------------------------------------------------------ hiring offers
+static func hire_offers(state: Dictionary) -> Array:
+	var o: Variant = company(state).get("hireOffers")
+	return o if o is Array else []
+
+
+static func pending_hire_offers(state: Dictionary) -> Array:
+	var out: Array = []
+	for o: Variant in hire_offers(state):
+		if o is Dictionary and str((o as Dictionary).get("status", "")) == "pending":
+			out.append(o)
+	return out
+
+
+## Competing offers for a candidate, or -1 when the server does not report it.
+static func competing_offers(candidate: Dictionary) -> int:
+	var v: Variant = candidate.get("competingOffers")
+	return int(v) if v is float or v is int else -1
