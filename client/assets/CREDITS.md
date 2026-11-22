@@ -1,0 +1,29 @@
+# Asset credits
+
+Every third-party asset in this project is CC0 (public domain) or under a permissive licence, and was
+downloaded from the author's official site only. Nothing here is a mirror copy. Credit is not
+required for CC0 but is given anyway.
+
+## 3D world (models, sky)
+
+| Asset | Author | Source | Licence | Used for |
+|---|---|---|---|---|
+| Furniture Kit 2.0 | Kenney | https://kenney.nl/assets/furniture-kit | CC0 1.0 | Office walls, windows, doorway, desk, chair, monitors, shelves, sofa, rugs, lamps, plants (`assets/models/furniture/`) |
+| City Kit (Commercial) 2.1 | Kenney | https://kenney.nl/assets/city-kit-commercial | CC0 1.0 | Neighbouring buildings and skyline (`assets/models/city/commercial/`) |
+| City Kit (Suburban) 2.0 | Kenney | https://kenney.nl/assets/city-kit-suburban | CC0 1.0 | Street trees and planters (`assets/models/city/suburban/`) |
+| City Kit (Roads) 2.2 | Kenney | https://kenney.nl/assets/city-kit-roads | CC0 1.0 | Road, zebra crossing, sidewalk, street lamps (`assets/models/city/roads/`) |
+| Car Kit 3.1 | Kenney | https://kenney.nl/assets/car-kit | CC0 1.0 | Parked and driving cars (`assets/models/cars/`) |
+| Mini Characters 2.0 | Kenney | https://kenney.nl/assets/mini-characters | CC0 1.0 | Animated founder and street pedestrians, with idle, walk, sprint and sit clips (`assets/models/characters/`) |
+| Kloofendal 48d Partly Cloudy (Pure Sky), 2k HDR | Greg Zaal (original), Jarod Guest (sky edits) | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | CC0 1.0 | Sky, ambient light and reflections (`assets/hdri/`) |
+
+Only the files the game uses are kept in the repository (a subset of each kit). Kenney's licence
+text for each kit is CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+## Generated in code (no third-party material)
+
+| Asset | Where | Notes |
+|---|---|---|
+| Oak plank floor texture | `scripts/world/procedural_textures.gd` | Deterministic, drawn at start-up |
+| Desk monitor image | `scripts/world/procedural_textures.gd` | Decorative dashboard pattern, no numbers |
+| Framed wall art | `scripts/world/procedural_textures.gd` | Abstract colour fields in the game palette |
+| Interaction highlight shader | `assets/materials/interact_highlight.gdshader` | Rim glow, original |
