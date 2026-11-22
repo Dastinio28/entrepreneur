@@ -12,10 +12,12 @@ const PATH: String = "user://settings.cfg"
 const SENSITIVITY_MIN: float = 0.0005
 const SENSITIVITY_MAX: float = 0.006
 const DEFAULT_SENSITIVITY: float = 0.0025
-const DEFAULT_MASTER: float = 0.8
-const DEFAULT_SFX: float = 0.8
-const DEFAULT_AMBIENCE: float = 0.6
-const DEFAULT_UI: float = 0.7
+## The sound files and loops are normalised (assets/audio/LEVELS.md), so every slider at 1.0 plays
+## each category at its target loudness; players only turn things down from there.
+const DEFAULT_MASTER: float = 1.0
+const DEFAULT_SFX: float = 1.0
+const DEFAULT_AMBIENCE: float = 1.0
+const DEFAULT_UI: float = 1.0
 const DEFAULT_APPEARANCE: String = "male-d"
 
 var mouse_sensitivity: float = DEFAULT_SENSITIVITY

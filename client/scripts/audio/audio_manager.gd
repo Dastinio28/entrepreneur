@@ -17,26 +17,36 @@ const HOVER_GAP_MSEC: int = 70
 const AMBIENCE_RATE: float = 2.2
 const STEP_VARIANTS: int = 5
 
-## name -> [file, volume dB]
+## name -> [file, mix offset dB]. The files are normalised to about -20 LUFS (assets/audio/LEVELS.md);
+## the offset only shapes the mix: 0 for the main feedback sounds, quieter for hover and ticks.
 const UI_SOUNDS: Dictionary = {
-	"click": ["click_001.ogg", -6.0],
-	"press": ["click3.ogg", -6.0],
-	"hover": ["rollover1.ogg", -16.0],
-	"toggle": ["toggle_001.ogg", -6.0],
-	"tick": ["tick_001.ogg", -8.0],
-	"select": ["select_001.ogg", -8.0],
-	"confirm": ["confirmation_001.ogg", -5.0],
-	"error": ["error_001.ogg", -6.0],
-	"open": ["open_001.ogg", -6.0],
-	"close": ["close_001.ogg", -6.0],
-	"back": ["back_001.ogg", -7.0],
+	"click": ["click_001.ogg", 0.0],
+	"press": ["click3.ogg", 0.0],
+	"hover": ["rollover1.ogg", -8.0],
+	"toggle": ["toggle_001.ogg", 0.0],
+	"tick": ["tick_001.ogg", -3.0],
+	"select": ["select_001.ogg", -2.0],
+	"confirm": ["confirmation_001.ogg", 0.0],
+	"error": ["error_001.ogg", 0.0],
+	"open": ["open_001.ogg", -2.0],
+	"close": ["close_001.ogg", -2.0],
+	"back": ["back_001.ogg", -2.0],
 }
+## Positional footsteps of other people: a small voice pool, silent beyond the audible range.
+const STEP_3D_POOL: int = 4
+const STEP_3D_MAX_DISTANCE: float = 16.0
+const STEP_3D_UNIT_SIZE: float = 2.5
+## Offset against the founder's own steps: other people are heard, never foregrounded.
+const STEP_3D_GAIN_DB: float = -5.0
+## Extra attenuation when the listener and the walker are on different sides of the office wall.
+const STEP_3D_WALL_DB: float = -9.0
 
 var wire_buttons: bool = true
 var _ui_streams: Dictionary = {}
 var _step_streams: Dictionary = {}
 var _ui_players: Array[AudioStreamPlayer] = []
 var _step_players: Array[AudioStreamPlayer] = []
+var _step_players_3d: Array[AudioStreamPlayer3D] = []
 var _ui_next: int = 0
 var _step_next: int = 0
 var _last_step_pick: int = -1
@@ -58,6 +68,15 @@ func _ready() -> void:
 		_ui_players.append(_make_player(AudioBuses.UI))
 	for i: int in range(STEP_POOL):
 		_step_players.append(_make_player(AudioBuses.SFX))
+	for i: int in range(STEP_3D_POOL):
+		var p3: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		p3.bus = AudioBuses.SFX
+		p3.unit_size = STEP_3D_UNIT_SIZE
+		p3.max_distance = STEP_3D_MAX_DISTANCE
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+		p3.max_polyphony = 1
+		add_child(p3)
+		_step_players_3d.append(p3)
 	_office_player = _make_player(AudioBuses.AMBIENCE)
 	_street_player = _make_player(AudioBuses.AMBIENCE)
 	_preload_streams()
@@ -173,6 +192,37 @@ func play_footstep(surface: String, speed: float) -> bool:
 	return true
 
 
+## A footfall of another walker at a world position (3D, distance-attenuated, quieter than the
+## founder's own steps). Returns false when nothing was played: unknown surface, beyond
+## STEP_3D_MAX_DISTANCE of the listener, or every voice is still busy (the pool is the cap).
+func play_footstep_at(surface: String, world_position: Vector3, gain_db: float = 0.0) -> bool:
+	var stream: AudioStream = _step_stream(surface, _pick_variant())
+	if stream == null or not is_inside_tree():
+		return false
+	var listener: Vector3 = _listener_position()
+	if listener.distance_to(world_position) > STEP_3D_MAX_DISTANCE:
+		return false
+	for p: AudioStreamPlayer3D in _step_players_3d:
+		if p.playing:
+			continue
+		p.stream = stream
+		p.global_position = world_position
+		p.volume_db = STEP_3D_GAIN_DB + gain_db + (STEP_3D_WALL_DB if AudioZones.is_indoor(listener) != AudioZones.is_indoor(world_position) else 0.0)
+		p.pitch_scale = _rng.randf_range(0.93, 1.07)
+		p.play()
+		return true
+	return false
+
+
+func _listener_position() -> Vector3:
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera != null:
+		return camera.global_position
+	if _player != null and is_instance_valid(_player):
+		return _player.global_position
+	return Vector3.ZERO
+
+
 func _pick_variant() -> int:
 	var pick: int = _rng.randi_range(0, STEP_VARIANTS - 1)
 	if pick == _last_step_pick:
@@ -219,5 +269,5 @@ func _process(delta: float) -> void:
 		target = AudioZones.ambience_levels(AudioZones.indoor_factor(_player.global_position))
 	for i: int in range(2):
 		_levels[i] = Player.smooth_toward(_levels[i], target[i], AMBIENCE_RATE, delta)
-	_office_player.volume_db = AudioBuses.to_db(_levels[0] * 0.8)
-	_street_player.volume_db = AudioBuses.to_db(_levels[1] * 0.8)
+	_office_player.volume_db = AudioBuses.to_db(_levels[0])
+	_street_player.volume_db = AudioBuses.to_db(_levels[1])

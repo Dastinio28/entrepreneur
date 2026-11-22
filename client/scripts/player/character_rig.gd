@@ -87,6 +87,17 @@ func set_speed(speed: float) -> void:
 		_tree.set("parameters/locomotion/blend_position", clampf(speed, 0.0, RUN_SPEED))
 
 
+## Phase (0..1) of the locomotion cycle as the animation tree is playing it now, or -1.0 when it
+## is not available: no tree, seated, or the state machine is not on the locomotion blend.
+func locomotion_phase() -> float:
+	if _playback == null or not is_inside_tree() or _playback.get_current_node() != &"locomotion":
+		return -1.0
+	var length: float = _playback.get_current_length()
+	if length <= 0.0:
+		return -1.0
+	return clampf(_playback.get_current_play_position() / length, 0.0, 0.9999)
+
+
 func sit() -> void:
 	if _playback != null:
 		_playback.travel("sit")
@@ -111,6 +122,9 @@ static func _build_graph() -> AnimationNodeStateMachine:
 	var locomotion: AnimationNodeBlendSpace1D = AnimationNodeBlendSpace1D.new()
 	locomotion.min_space = 0.0
 	locomotion.max_space = RUN_SPEED
+	# Synchronised blend points share one cycle phase, so walk and sprint land their feet together
+	# and the playback position is meaningful for footsteps (see locomotion_phase).
+	locomotion.sync = true
 	var points: Array = [["idle", 0.0], ["walk", WALK_SPEED], ["sprint", RUN_SPEED]]
 	for point: Array in points:
 		var clip: AnimationNodeAnimation = AnimationNodeAnimation.new()

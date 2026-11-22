@@ -31,6 +31,14 @@ static func advance(phase: float, delta: float, speed: float) -> Array:
 	return [next, false]
 
 
-## Loudness (dB) for a footfall: running is louder than walking.
+## Loudness offset (dB) for a footfall against the normalised files (-24 LUFS): walking sits
+## 1.5 dB under them, running 1.5 dB over, so the mix spans about -25.5 to -22.5 LUFS and the
+## loudest transient stays under -1 dBTP.
 static func step_volume_db(speed: float) -> float:
-	return lerpf(-12.0, -6.0, _run_blend(speed))
+	return lerpf(-1.5, 1.5, _run_blend(speed))
+
+
+## In the walk and sprint clips both feet land on the root's lowest point: at phase 0.0 and 0.5
+## of the cycle. True when the animation moved across one of those points between two frames.
+static func footfall_crossed(previous_phase: float, phase: float) -> bool:
+	return int(floorf(previous_phase * 2.0)) != int(floorf(phase * 2.0))

@@ -8,6 +8,10 @@ extends RefCounted
 const MIX_RATE: int = 16000
 const LOOP_SECONDS: float = 8.0
 const CROSSFADE_SECONDS: float = 1.0
+## Level trims measured with ffmpeg ebur128 so each bed plays at -30 LUFS integrated with its
+## player at 0 dB (see assets/audio/LEVELS.md). Re-measure after changing the synthesis.
+const OFFICE_GAIN_DB: float = -10.6
+const STREET_GAIN_DB: float = -8.4
 
 
 ## Quiet interior: warm low room tone plus a faint ventilation hum that breathes once per loop.
@@ -25,7 +29,7 @@ static func office_loop() -> AudioStreamWAV:
 		var breathe: float = 0.75 + 0.25 * sin(TAU * t / LOOP_SECONDS)
 		var hum: float = 0.018 * sin(TAU * 96.0 * t) + 0.009 * sin(TAU * 192.0 * t)
 		raw[i] = tone[i] * 0.5 + air[i] * 0.05 * breathe + hum * breathe
-	return _to_stream(_loop_seamless(raw, n, fade), 0.5)
+	return _to_stream(_loop_seamless(raw, n, fade), 0.5, OFFICE_GAIN_DB)
 
 
 ## Street bed: wind-like mid noise, low traffic rumble that swells, cars passing, soft birds.
@@ -57,7 +61,7 @@ static func street_loop() -> AudioStreamWAV:
 				var env: float = sin(PI * bt / 0.12)
 				v += 0.025 * env * sin(TAU * (float(bird[1]) + 900.0 * bt) * bt) * (0.6 + 0.4 * sin(TAU * 38.0 * bt))
 		raw[i] = v
-	return _to_stream(_loop_seamless(raw, n, fade), 0.5)
+	return _to_stream(_loop_seamless(raw, n, fade), 0.5, STREET_GAIN_DB)
 
 
 ## One-pole low-passed white noise, rescaled so its typical level is about `gain`.
@@ -87,12 +91,12 @@ static func _loop_seamless(raw: PackedFloat32Array, length: int, fade: int) -> P
 	return out
 
 
-## Packs float samples (peak-limited to `peak`) into a looping 16-bit mono stream.
-static func _to_stream(samples: PackedFloat32Array, peak: float) -> AudioStreamWAV:
+## Packs float samples (peak-limited to `peak`, then trimmed by `gain_db`) into a looping 16-bit mono stream.
+static func _to_stream(samples: PackedFloat32Array, peak: float, gain_db: float = 0.0) -> AudioStreamWAV:
 	var biggest: float = 0.0001
 	for v: float in samples:
 		biggest = maxf(biggest, absf(v))
-	var scale: float = minf(1.0, peak / biggest) * 32767.0
+	var scale: float = minf(1.0, peak / biggest) * db_to_linear(gain_db) * 32767.0
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i: int in range(samples.size()):

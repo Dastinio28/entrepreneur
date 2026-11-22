@@ -64,6 +64,7 @@ func _ready() -> void:
 	add_child(rig)
 	footsteps = FootstepEmitter.new()
 	footsteps.name = "Footsteps"
+	footsteps.rig = rig
 	add_child(footsteps)
 	rig.rotation.y = PI # the model's front is +Z; start facing the desk (-Z)
 	# The pivot follows the founder with smoothing, so it is detached from the body transform.
