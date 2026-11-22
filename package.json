@@ -16,7 +16,8 @@
     "client:run": "node tools/godot.mjs --path client",
     "client:editor": "node tools/godot.mjs --editor --path client",
     "check": "npm run typecheck && npm run test && npm run client:test",
-    "sim": "node tools/sim.ts"
+    "sim": "node tools/sim.ts",
+    "server": "node server/src/main.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
