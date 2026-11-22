@@ -165,6 +165,8 @@ All formulas and parameter values are in [ECONOMY_RULES.md](ECONOMY_RULES.md) an
 
 AI companies fill empty slots. Each AI is a participant with a profile: Growth Hacker, Financial Manager, Innovator, Aggressive Competitor or Strategic Entrepreneur. An AI observes only what a human in the same seat could see and acts by submitting the same commands through the same validation pipeline. Difficulty comes from parameters, never from rule exceptions. No LLM is used in economic logic. Details: [AI_DESIGN.md](AI_DESIGN.md).
 
+The client shows the seat status from the server (`seats` in the participant view) in Rankings and on the Dashboard leaderboard: for example "8 companies · 1 human · 7 AI · registration closes day 14". Every limit the interface displays (incorporation fee, loan bounds and terms, agency cap and prices) is read from the view's `rules` block; the client never states a rule the server did not send.
+
 ## 10. Rankings and rewards
 
 ### 10.1 Overall ranking
@@ -231,6 +233,8 @@ Phase 0 foundation, 1 3D prototype, 2 economic prototype, 3 multiplayer prototyp
 | Inter | UI font | SIL OFL |
 | JetBrains Mono | code font | SIL OFL |
 | Kenney audio | sound effects | CC0 |
+
+Audio is loudness-normalised: UI clips about -20 LUFS, footsteps about -24 LUFS, ambience beds -30 LUFS integrated, true peak under -1 dBTP; numbers and method in `client/assets/audio/LEVELS.md`. Other people's footsteps are 3D and distance-attenuated; the founder's steps are locked to the walk animation.
 
 Licence terms are re-checked at import time for each asset pack; the licence file and source URL are recorded next to the imported assets and credited in the docs. Nothing paid is purchased in Phase 0.
 
