@@ -135,6 +135,9 @@ func _login_view() -> void:
 func _company_view(s: Dictionary) -> void:
 	var company: Variant = s.get("company")
 	var me: Dictionary = s.get("me", {})
+	var tip: String = Onboarding.next_step(company)
+	if tip != "":
+		_content.add_child(_label(tip, 16, ACCENT))
 	if not company is Dictionary:
 		_content.add_child(_title("Found your company"))
 		_content.add_child(_label("Personal cash: %s. The contribution moves into the company as share capital; €250 goes to the incorporation fee." % MoneyFormat.format_cents(int(me.get("personalCashCents", 0))), 15, MUTED))
