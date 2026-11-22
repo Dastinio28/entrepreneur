@@ -113,7 +113,7 @@ func _podium_column(r: Dictionary, place: int) -> Control:
 	founder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(founder)
 	var block: PanelContainer = PanelContainer.new()
-	block.theme_type_variation = "BannerInfo" if mine else "TableHead"
+	block.theme_type_variation = "BannerInfo" if mine else "Card"
 	block.custom_minimum_size.y = BLOCK_HEIGHTS[place] if place < BLOCK_HEIGHTS.size() else 60
 	var inner: VBoxContainer = UIKit.vbox(0)
 	inner.alignment = BoxContainer.ALIGNMENT_CENTER

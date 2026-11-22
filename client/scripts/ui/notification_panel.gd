@@ -7,7 +7,7 @@ signal read_all_requested
 signal dismissed
 
 const WIDTH: float = 440.0
-const MAX_HEIGHT: float = 560.0
+const MAX_HEIGHT: float = 640.0
 
 var _panel: PanelContainer
 var _list: VBoxContainer
