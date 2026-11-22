@@ -270,7 +270,7 @@ func _build_mode_section() -> Control:
 	box.add_child(head)
 	var group: ButtonGroup = ButtonGroup.new()
 	var row: HBoxContainer = UIKit.hbox(UITheme.S8)
-	for m: String in WelcomeMode.ALL:
+	for m: String in WelcomeMode.available_modes():
 		var b: Button = UIKit.chip(WelcomeMode.title(m), m == mode)
 		b.icon = UIIcons.get_icon(WelcomeMode.icon(m))
 		b.button_group = group
@@ -566,6 +566,10 @@ func _refresh_mode_ui() -> void:
 
 ## `[ServerStatusPill.Kind, text]` for the pill. `local_state` is "" when there is no LocalServer news.
 static func pill_status(play_mode: String, local_state: String, local_message: String, info_received: bool, reachable: bool, join_address: String) -> Array:
+	if play_mode == WelcomeMode.ONLINE:
+		if not info_received:
+			return [ServerStatusPill.Kind.CHECKING, "Connecting to the online city..."]
+		return [ServerStatusPill.Kind.READY, "Online city reachable"] if reachable else [ServerStatusPill.Kind.FAILED, "The online city is offline right now"]
 	if play_mode == WelcomeMode.JOIN:
 		var target: String = join_address.strip_edges()
 		if not WelcomeMode.is_valid_address(target):

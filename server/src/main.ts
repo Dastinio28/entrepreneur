@@ -13,6 +13,9 @@
  *   accounts only);
  * - ENTREPRENEUR_WORLD_GATES (`1` default: hiring, loans, investors, marketing, outsourcing and client
  *   meetings must be done at their place in the city; `0` turns the location gates off);
+ * - ENTREPRENEUR_TLS_PORT + ENTREPRENEUR_TLS_CERT + ENTREPRENEUR_TLS_KEY: extra encrypted port on
+ *   127.0.0.1 for players coming through a playit.gg tunnel (PROXY protocol accepted), see
+ *   docs/MULTIPLAYER.md §16;
  * - ENTREPRENEUR_PARENT_PID: set by the game when it starts its bundled server (LocalServer autoload);
  *   the server saves and exits by itself within 2 s once that process is gone.
  */
@@ -37,10 +40,14 @@ const server = new GameServer({
   seasonLengthDays: intEnv('ENTREPRENEUR_SEASON_DAYS', 720, 1, 7200),
   registrationDays: intEnv('ENTREPRENEUR_REGISTRATION_DAYS', 14, 0, 720),
   worldGates: process.env.ENTREPRENEUR_WORLD_GATES !== '0',
+  ...(process.env.ENTREPRENEUR_TLS_PORT && process.env.ENTREPRENEUR_TLS_CERT && process.env.ENTREPRENEUR_TLS_KEY
+    ? { tls: { port: intEnv('ENTREPRENEUR_TLS_PORT', 7421, 1, 65535), certFile: process.env.ENTREPRENEUR_TLS_CERT, keyFile: process.env.ENTREPRENEUR_TLS_KEY } }
+    : {}),
 });
 for (const note of server.bootNotes) console.log(`[boot] ${note}`);
 const port = await server.start();
 console.log(`ENTREPRENEUR server on http://${host}:${port} (WebSocket /v1/ws) — ${server.season.seasonId}, day ${server.season.day}`);
+if (server.tlsPort !== undefined) console.log(`Encrypted port for tunnelled players: 127.0.0.1:${server.tlsPort} (TLS, PROXY protocol accepted).`);
 if (host === '0.0.0.0') console.log(`Listening on every network interface: friends join with this computer's address and port ${port}.`);
 let stopping = false;
 const shutdown = () => {

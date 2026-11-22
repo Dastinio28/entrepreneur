@@ -309,6 +309,7 @@ func _http_json(path: String, method: int, body: Dictionary, bearer: String, don
 	var req: HTTPRequest = HTTPRequest.new()
 	req.timeout = 8.0
 	add_child(req)
+	_apply_tls(req)
 	req.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, raw: PackedByteArray) -> void:
 		req.queue_free()
 		var reachable: bool = result == HTTPRequest.RESULT_SUCCESS
@@ -324,6 +325,12 @@ func _http_json(path: String, method: int, body: Dictionary, bearer: String, don
 		done.call(0, null, false)
 
 
+func _apply_tls(req: HTTPRequest) -> void:
+	var tls: TLSOptions = OnlineConfig.tls_for(base_url)
+	if tls != null:
+		req.set_tls_options(tls)
+
+
 # ------------------------------------------------------------------ sign-in (HTTP, local login)
 func _sign_in() -> void:
 	if account_mode:
@@ -334,6 +341,7 @@ func _sign_in() -> void:
 	var req: HTTPRequest = HTTPRequest.new()
 	req.timeout = 5.0
 	add_child(req)
+	_apply_tls(req)
 	req.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		req.queue_free()
 		var data: Variant = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
@@ -362,7 +370,7 @@ func _open_socket() -> void:
 	_hello_sent = false
 	_silent_for = 0.0
 	_ping_in = NetProtocol.PING_SECONDS
-	var err: Error = _socket.connect_to_url(NetProtocol.ws_url(base_url))
+	var err: Error = _socket.connect_to_url(NetProtocol.ws_url(base_url), OnlineConfig.tls_for(base_url))
 	if err != OK:
 		_socket = null
 		_schedule_reconnect("Cannot open the connection — retrying…")

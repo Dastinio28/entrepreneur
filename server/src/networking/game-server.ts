@@ -24,6 +24,9 @@ import type { RuntimeOptions } from './season-runtime.ts';
 import { wireResult } from './command-result.ts';
 import { Sessions } from './sessions.ts';
 import { SERVER_VERSION, WsGateway } from './ws-gateway.ts';
+import { clientAddress, startTlsListener } from './tls-listener.ts';
+import type { TlsListenerOptions } from './tls-listener.ts';
+import type { Server as NetServer } from 'node:net';
 import { buildView } from './view.ts';
 import { PROTOCOL_LIMITS } from '../../../shared/schemas/protocol/messages.ts';
 
@@ -41,6 +44,8 @@ export interface GameServerOptions {
    * server that other people can reach).
    */
   readonly legacyLogin?: boolean;
+  /** Optional encrypted port for players coming through a tunnel (see tls-listener.ts). */
+  readonly tls?: TlsListenerOptions;
   /** Wall clock for account sessions and throttling, in epoch ms (tests inject one). */
   readonly now?: () => number;
   /** Snapshot cadence in game days (default 1). */
@@ -92,6 +97,9 @@ export class GameServer {
   readonly auth: AuthService;
   readonly gateway: WsGateway;
   private http: Server | undefined;
+  private tlsServer: NetServer | undefined;
+  /** Bound TLS port once started (undefined without `options.tls`). */
+  tlsPort: number | undefined;
   private timer: NodeJS.Timeout | undefined;
   private clockOriginMs = Date.now();
   private stopped = false;
@@ -166,6 +174,11 @@ export class GameServer {
     });
     this.gateway.attach(this.http);
     await new Promise<void>((resolve) => this.http!.listen(this.options.port, this.options.host ?? '127.0.0.1', 4096, resolve));
+    if (this.options.tls) {
+      const tls = await startTlsListener(this.http, this.options.tls);
+      this.tlsServer = tls.server;
+      this.tlsPort = tls.port;
+    }
     if (this.options.msPerDay > 0) this.timer = setInterval(() => this.runtime.advanceHour(), this.options.msPerDay / 24);
     const address = this.http.address();
     return typeof address === 'object' && address !== null ? address.port : this.options.port;
@@ -176,6 +189,7 @@ export class GameServer {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     await this.gateway.shutdown();
+    await new Promise<void>((resolve) => (this.tlsServer ? this.tlsServer.close(() => resolve()) : resolve()));
     await new Promise<void>((resolve) => (this.http ? this.http.close(() => resolve()) : resolve()));
     this.http?.closeAllConnections();
     await this.runtime.close();
@@ -241,7 +255,7 @@ export class GameServer {
         return this.send(res, 400, { ok: false, code: 'BAD_REQUEST', message: 'Invalid JSON body' });
       }
     }
-    const ip = req.socket.remoteAddress ?? 'unknown';
+    const ip = clientAddress(req.socket);
     if (req.method === 'POST' && url.pathname === '/v1/auth/register') {
       const b = asRecord(body);
       return this.accountReply(res, this.auth.register(b.email, b.password, b.displayName, ip));

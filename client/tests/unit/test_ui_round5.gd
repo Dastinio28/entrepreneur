@@ -49,7 +49,7 @@ func test_password_strength_levels() -> void:
 
 func test_play_mode_persists_in_settings() -> void:
 	var s: GameSettings = GameSettings.new()
-	assert_eq(s.play_mode, WelcomeMode.LOCAL, "default is this PC")
+	assert_eq(WelcomeMode.normalize(s.play_mode), WelcomeMode.default_mode(), "default is online when a public server ships, else this PC")
 	s.play_mode = WelcomeMode.JOIN
 	s.join_address = "192.168.1.20:7420"
 	s.save_to(SCRATCH)
@@ -59,7 +59,7 @@ func test_play_mode_persists_in_settings() -> void:
 	var bad: GameSettings = GameSettings.new()
 	bad.play_mode = "nonsense"
 	bad.save_to(SCRATCH)
-	assert_eq(GameSettings.load_from(SCRATCH).play_mode, WelcomeMode.LOCAL, "unknown mode falls back")
+	assert_eq(GameSettings.load_from(SCRATCH).play_mode, WelcomeMode.default_mode(), "unknown mode falls back")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRATCH))
 
 

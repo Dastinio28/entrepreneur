@@ -1,0 +1,5 @@
+{
+  "address": "",
+  "commonName": "entrepreneur-online",
+  "certificate": "res://data/online_server.crt"
+}

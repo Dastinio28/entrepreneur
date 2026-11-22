@@ -1,0 +1,43 @@
+class_name OnlineConfig
+extends RefCounted
+## The public "Play online" server (res://data/online.json) and its pinned certificate.
+## The host PC serves it through a playit.gg tunnel on an encrypted port (docs/MULTIPLAYER.md §16).
+## online.json: {"address": "https://host:port", "commonName": "entrepreneur-online",
+##               "certificate": "res://data/online_server.crt"}; an empty address hides the mode.
+
+const PATH: String = "res://data/online.json"
+
+static var _cache: Dictionary = {}
+static var _loaded: bool = false
+
+
+static func data() -> Dictionary:
+	if not _loaded:
+		_loaded = true
+		var text: String = FileAccess.get_file_as_string(PATH)
+		var parsed: Variant = JSON.parse_string(text) if text != "" else null
+		_cache = parsed if parsed is Dictionary else {}
+	return _cache
+
+
+## "https://host:port", or "" when no public server is configured.
+static func address() -> String:
+	return NetProtocol.base_url_from_address(str(data().get("address", "")))
+
+
+static func available() -> bool:
+	return address().begins_with("https://")
+
+
+## TLS settings for `base_url`: the official server is checked against its pinned certificate;
+## any other https server is encrypted without identity check (a friend's self-signed host);
+## plain http gets null (no TLS).
+static func tls_for(base_url: String) -> TLSOptions:
+	if not base_url.begins_with("https://"):
+		return null
+	if available() and base_url == address():
+		var cert: X509Certificate = X509Certificate.new()
+		var pem: String = FileAccess.get_file_as_string(str(data().get("certificate", "")))
+		if pem != "" and cert.load_from_string(pem) == OK:
+			return TLSOptions.client(cert, str(data().get("commonName", "")))
+	return TLSOptions.client_unsafe()

@@ -29,7 +29,7 @@ var ui_volume: float = DEFAULT_UI
 var appearance: String = DEFAULT_APPEARANCE
 var fullscreen: bool = false
 ## Welcome page: one of WelcomeMode.ALL, and the last "Join a friend" address.
-var play_mode: String = WelcomeMode.LOCAL
+var play_mode: String = "" # "" = the default (online when the game ships a public server)
 var join_address: String = ""
 
 
@@ -44,7 +44,7 @@ static func load_from(path: String = PATH) -> GameSettings:
 		s.ui_volume = float(cfg.get_value("audio", "ui_volume", DEFAULT_UI))
 		s.appearance = str(cfg.get_value("player", "appearance", DEFAULT_APPEARANCE))
 		s.fullscreen = bool(cfg.get_value("display", "fullscreen", false))
-		s.play_mode = str(cfg.get_value("play", "mode", WelcomeMode.LOCAL))
+		s.play_mode = str(cfg.get_value("play", "mode", ""))
 		s.join_address = str(cfg.get_value("play", "join_address", ""))
 	s.clamp_values()
 	return s
